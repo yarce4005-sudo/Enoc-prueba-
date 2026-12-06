@@ -870,7 +870,7 @@ body.cx-product-modal-open{overflow:hidden}
   <div class="who"><b id="who">…</b>Administrador<br><button id="out">Cerrar sesión</button></div>
 </aside>
 <div class="main">
-  <header class="top"><span class="m-brand">ENOC</span><label class="top-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 4 4"></path></svg><input type="search" placeholder="Buscar en el panel…" id="q" aria-label="Buscar módulo"></label><span class="sp"></span><button id="enocPushBtn" type="button" class="admin-btn" style="white-space:nowrap" title="Activar avisos de pedidos en este dispositivo">🔔 Activar push</button><span class="top-connection" id="conn" role="status">Conectando…</span><span class="top-notification" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg></span><div class="top-profile"><span class="top-avatar">E</span><span class="top-profile-copy"><b>ENOC</b><small>Administrador</small></span><svg class="top-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 10 5 5 5-5"></path></svg></div></header>
+  <header class="top"><span class="m-brand">ENOC</span><label class="top-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 4 4"></path></svg><input type="search" placeholder="Buscar en el panel…" id="q" aria-label="Buscar módulo"></label><div class="enoc-rate" id="enocRate" data-state="loading" data-source="usdt.com.ve (CC-BY-4.0) · Binance P2P" role="group" aria-label="Binance P2P, tasa de compra de USDT en bolívares: cargando" title="Cargando la tasa de compra de Binance P2P…"><span class="enoc-rate-row"><span class="enoc-rate-dot" aria-hidden="true"></span><span class="enoc-rate-label">BINANCE P2P</span><time class="enoc-rate-time" id="enocRateTime"><span class="er-pre">Act. </span><span id="enocRateClock">…</span></time><span class="enoc-rate-flag" id="enocRateFlag" aria-hidden="true" hidden>!</span></span><strong class="enoc-rate-value" id="enocRateValue">Bs. —</strong></div><span class="sp"></span><button id="enocPushBtn" type="button" class="admin-btn" style="white-space:nowrap" title="Activar avisos de pedidos en este dispositivo">🔔 Activar push</button><span class="top-connection" id="conn" role="status">Conectando…</span><span class="top-notification" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg></span><div class="top-profile"><span class="top-avatar">E</span><span class="top-profile-copy"><b>ENOC</b><small>Administrador</small></span><svg class="top-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 10 5 5 5-5"></path></svg></div></header>
   <section class="enoc-push-notice" id="enocPushNotice" aria-label="Activar notificaciones" hidden>
     <div class="enoc-push-notice-icon" aria-hidden="true">🔔</div>
     <div class="enoc-push-notice-copy"><strong>Activa las notificaciones</strong><span>Recibe avisos de nuevos pedidos en este dispositivo.</span></div>
@@ -955,7 +955,9 @@ ventas:{t:"Ventas",d:"Todas las operaciones comerciales en un solo lugar.",m:[
 herramientas:{t:"Herramientas",d:"Calcula IVA, cotiza mercancía y controla gastos fijos.",m:[
  ["Calculadora de IVA","Desglosa el IVA incluido en el precio final y conviértelo a bolívares con la tasa BCV del día.","use"],
  ["Cotizador de mercancía","Cotiza compras nacionales e importaciones: costo total, distribución de gastos, costo unitario, precio sugerido, margen y abonos.","use"],
- ["Gastos fijos","Registra gastos previstos y pagados, vencimientos y saldo. Actualmente el módulo está por construir.","new"]]}};
+ ["Gastos fijos","Registra gastos previstos y pagados, vencimientos y saldo. Actualmente el módulo está por construir.","new"],
+ ["Etiquetas de productos","Genera etiquetas térmicas de 50 × 30 mm con QR y código de barras, y escanea variantes desde la cámara.","use"],
+ ["Tickets fiscales Cashea","Busca una venta por número de factura y consulta/imprime su ticket con cliente, productos y desglose fiscal.","use"]]}};
 SECTIONS.cashea={t:"Cashea",d:"Ventas con inicial, cuotas reales y confirmación protegida."};
 SECTIONS.configuracion={t:"Configuración",d:"Preferencias y datos de la tienda."};
 const ORDER=["inicio","catalogo","ventas","cashea","herramientas","configuracion"];
@@ -1021,6 +1023,8 @@ function tableWrap(headers, rows, empty="No hay registros.") {
 }
 async function openModule(name){
  if(!$("moduleWorkspace")) return;
+ if(name==="Etiquetas de productos") return moduleProductLabels();
+ if(name==="Tickets fiscales Cashea") return moduleCasheaTickets();
  if(name==="Calculadora de IVA") return moduleVatCalculator();
  if(name==="Cotizador de mercancía") return moduleMerchandiseQuoter();
  if(name==="Productos") return moduleProducts();
@@ -1548,16 +1552,52 @@ async function moduleInventory(){
  $("moduleMsg").textContent=`${models.length} modelo(s) sincronizados · ${(vars||[]).length} variante(s) registradas.`;
  }catch(e){w.innerHTML="";showModuleError(e)}
 }
+
+/* ---------- ENOC · Etiquetas térmicas + escáner ---------- */
+async function moduleProductLabels(){
+ moduleShell("Etiquetas de productos","Genera etiquetas térmicas de 50 × 30 mm y escanea productos con la cámara.",`<style>
+ .enoc-label-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(280px,.75fr);gap:16px;align-items:start}.enoc-label-card{border:1px solid var(--line);border-radius:13px;padding:15px;background:#fff}.enoc-label-list{max-height:520px;overflow:auto}.enoc-label-row{display:grid;grid-template-columns:auto 1fr 100px 90px;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #edf0f5}.enoc-label-row small{display:block;color:var(--mute);font-size:11px}.enoc-label-row input[type=number],.enoc-label-toolbar input{width:100%;min-width:0;padding:9px;border:1px solid var(--line);border-radius:8px}.enoc-label-preview{width:50mm;height:30mm;box-sizing:border-box;background:#fff;color:#111;padding:2mm;display:flex;flex-direction:column;justify-content:space-between;font-family:Arial,sans-serif;overflow:hidden}.enoc-label-preview .brand{font-size:8pt;font-weight:900;letter-spacing:1px}.enoc-label-preview .pname{font-size:7pt;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.enoc-label-preview .price{font-size:11pt;font-weight:900}.enoc-label-preview .meta{font-size:6pt}.enoc-label-preview .codes{display:flex;align-items:center;justify-content:center;gap:2mm}.enoc-label-preview .qr{width:16mm;height:16mm;image-rendering:pixelated}.enoc-label-group{margin:12px 0 6px;padding:8px 10px;background:#eef4ff;border-radius:8px;color:#174ea6;font-size:13px;font-weight:800;position:sticky;top:0;z-index:1}.enoc-label-row{background:#fff}.enoc-label-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.enoc-label-actions button{padding:10px 13px}.enoc-scanner-box{display:none;margin-top:12px}.enoc-scanner-box video{width:100%;max-height:260px;background:#111;border-radius:10px}.enoc-label-hint{font-size:12px;color:var(--mute);line-height:1.5}.enoc-print-sheet{display:none}
+ @media(max-width:850px){.enoc-label-layout{grid-template-columns:1fr}.enoc-label-row{grid-template-columns:auto 1fr 76px}.enoc-label-row .sku{grid-column:2/-1}}
+ @media print{@page{size:50mm 30mm;margin:0}body *{visibility:hidden!important}.enoc-print-sheet,.enoc-print-sheet *{visibility:visible!important}.enoc-print-sheet{display:block!important;position:absolute;left:0;top:0;width:50mm}.enoc-print-one{width:50mm;height:30mm;page-break-after:always;break-after:page}.enoc-label-preview{border:0!important;margin:0!important}}
+ </style>
+ <div class="enoc-label-layout"><section class="enoc-label-card"><div class="enoc-label-toolbar" style="display:flex;gap:9px;flex-wrap:wrap;margin-bottom:12px"><input id="enocLabelSearch" placeholder="Buscar producto o modelo…" style="flex:1;min-width:180px"><button class="btn ghost" id="enocLabelRefresh">Actualizar</button></div><div class="enoc-label-hint" style="margin-bottom:10px">Selecciona las variantes que deseas etiquetar. El SKU se genera automáticamente a partir del identificador permanente de cada variante.</div><div id="enocLabelRows" class="enoc-label-list">Cargando productos…</div></section>
+ <aside class="enoc-label-card"><h3 style="margin:0 0 8px">Configuración de impresión</h3><label style="display:block;font-size:12px;font-weight:700;margin:10px 0 5px">Precio para esta impresión (USD)</label><input id="enocLabelPrice" type="number" min="0" step="0.01" placeholder="Ej. 25.00" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:8px"><p class="enoc-label-hint">Este precio solo aparece en la etiqueta. No modifica el precio del catálogo.</p><div id="enocLabelPreview" style="display:flex;justify-content:center;padding:12px;background:#f4f6fa;border-radius:10px;overflow:auto"><div class="enoc-label-preview"><div class="brand">ENOC</div><div class="pname">EJEMPLO DE PRODUCTO</div><div style="display:flex;justify-content:space-between;align-items:center"><span class="price">$25.00</span><span class="meta">TALLA M · NEGRO</span></div><div class="codes"><canvas class="qr" width="160" height="160"></canvas></div><div class="meta">SKU: ENO-DEMO-001</div></div></div><div class="enoc-label-actions"><button class="btn" id="enocLabelPrint">Imprimir etiquetas</button><button class="btn ghost" id="enocScanStart">Escanear con cámara</button></div><div class="enoc-scanner-box" id="enocScannerBox"><video id="enocScannerVideo" playsinline></video><p class="enoc-label-hint" id="enocScannerStatus">Solicitando acceso a la cámara…</p><button class="btn ghost" id="enocScanStop">Cerrar cámara</button></div><p id="enocLabelFeedback" class="enoc-label-hint" aria-live="polite"></p></aside></div><div class="enoc-print-sheet" id="enocPrintSheet"></div>`);
+ const $id=id=>document.getElementById(id);let variants=[],selected=new Map(),products=[],models=[],cameraStream=null,scanFrame=null;
+ const loadLib=src=>new Promise((resolve,reject)=>{if([...document.scripts].some(x=>x.src===src))return resolve();const x=document.createElement('script');x.src=src;x.onload=resolve;x.onerror=reject;document.head.appendChild(x)});
+ const skuFor=v=>'ENO-'+String(v.id||'').replace(/[^a-z0-9]/gi,'').slice(-12).toUpperCase();
+ const render=()=>{const q=($id('enocLabelSearch').value||'').toLowerCase().trim();const rows=variants.filter(v=>{const t=[v.categoryName,v.productName,v.modelName,v.size,v.color,skuFor(v)].join(' ').toLowerCase();return !q||t.includes(q)}).sort((a,b)=>(a.categoryName||'Sin categoría').localeCompare(b.categoryName||'Sin categoría','es')||a.productName.localeCompare(b.productName,'es')||a.modelName.localeCompare(b.modelName,'es')||String(a.size||'').localeCompare(String(b.size||''),'es'));let last='';let html='';for(const v of rows){const cat=v.categoryName||'Sin categoría';if(cat!==last){html+=`<div class="enoc-label-group">${esc(cat)}</div>`;last=cat;}html+=`<label class="enoc-label-row"><input type="checkbox" data-label-check="${esc(v.id)}" ${selected.has(String(v.id))?'checked':''}><span><b>${esc(v.productName)} · ${esc(v.modelName)}</b><small>${esc([v.size,v.color].filter(Boolean).join(' / '))}</small><small class="sku">${esc(skuFor(v))}</small></span><input aria-label="Cantidad de etiquetas" type="number" min="1" max="500" value="${selected.get(String(v.id))||1}" data-label-qty="${esc(v.id)}"><span class="enoc-label-hint">${Number(v.stock)||0} en stock</span></label>`;} $id('enocLabelRows').innerHTML=html||'<p class="enoc-label-hint">No se encontraron variantes.</p>';
+ $id('enocLabelRows').querySelectorAll('[data-label-check]').forEach(c=>c.onchange=()=>{const id=c.dataset.labelCheck;if(c.checked)selected.set(id,Math.max(1,Number($id('enocLabelRows').querySelector(`[data-label-qty="${CSS.escape(id)}"]`)?.value)||1));else selected.delete(id);});
+ $id('enocLabelRows').querySelectorAll('[data-label-qty]').forEach(i=>i.onchange=()=>{const id=i.dataset.labelQty;if(selected.has(id))selected.set(id,Math.max(1,Math.min(500,Number(i.value)||1)));});};
+ async function fetchData(){try{const [pr,mr,cr]=await Promise.all([db.from('products').select('id,name,sku,active,category_id').order('name'),db.from('product_models').select('*'),db.from('categories').select('id,name').order('name')]);if(pr.error)throw pr.error;if(mr.error)throw mr.error;if(cr.error)throw cr.error;products=pr.data||[];models=mr.data||[];const categoryMap=new Map((cr.data||[]).map(x=>[String(x.id),x.name]));const productMap=new Map(products.map(x=>[String(x.id),x]));const modelMap=new Map(models.map(x=>[String(x.id),x]));const modelIds=models.map(x=>x.id);if(!modelIds.length){variants=[];render();$id('enocLabelFeedback').textContent='No hay modelos registrados para generar etiquetas.';return;}const vr=await db.from('product_model_variants').select('id,model_id,size,color,stock,price,active').in('model_id',modelIds).order('size');if(vr.error)throw vr.error;variants=(vr.data||[]).filter(v=>v.active!==false).map(v=>{const m=modelMap.get(String(v.model_id));const p=productMap.get(String(m?.product_id));return {...v,modelName:m?.name||'Modelo',productName:p?.name||'Producto',categoryName:categoryMap.get(String(p?.category_id))||'Sin categoría'};});render();$id('enocLabelFeedback').textContent=`${variants.length} variantes disponibles, agrupadas por categoría. QR único por variante.`;}catch(e){$id('enocLabelRows').textContent='No se pudieron cargar las variantes: '+(e.message||e);}}
+ $id('enocLabelSearch').oninput=render;$id('enocLabelRefresh').onclick=fetchData;
+ function makeLabel(v,price){const node=document.createElement('div');node.className='enoc-label-preview';const sku=skuFor(v);node.innerHTML=`<div class="brand">ENOC</div><div class="pname"></div><div style="display:flex;justify-content:space-between;align-items:center"><span class="price"></span><span class="meta"></span></div><div class="codes"><canvas class="qr" width="220" height="220"></canvas></div><div class="meta"></div>`;node.querySelector('.pname').textContent=v.productName+' · '+v.modelName;node.querySelector('.price').textContent='$'+price.toFixed(2);node.querySelectorAll('.meta')[0].textContent=[v.size,v.color].filter(Boolean).join(' · ').toUpperCase();node.querySelectorAll('.meta')[1].textContent='SKU: '+sku;return {node,sku};}
+ async function drawCodes(node,sku){await loadLib('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js');if(!window.QRCode)throw new Error('No se pudo cargar el generador QR.');await QRCode.toCanvas(node.querySelector('.qr'),sku,{width:220,margin:1,errorCorrectionLevel:'H'});}
+ $id('enocLabelPrint').onclick=async()=>{if(!selected.size){$id('enocLabelFeedback').textContent='Selecciona al menos una variante.';return;}const price=Number($id('enocLabelPrice').value);if(!Number.isFinite(price)||price<0||$id('enocLabelPrice').value===''){$id('enocLabelFeedback').textContent='Introduce el precio que deseas imprimir.';return;}const sheet=$id('enocPrintSheet');sheet.innerHTML='';try{for(const [id,qty] of selected){const v=variants.find(x=>String(x.id)===id);if(!v)continue;for(let n=0;n<qty;n++){const wrap=document.createElement('div');wrap.className='enoc-print-one';const {node,sku}=makeLabel(v,price);wrap.appendChild(node);sheet.appendChild(wrap);await drawCodes(node,sku);}}window.print();$id('enocLabelFeedback').textContent='Vista de impresión preparada. Selecciona tu impresora térmica y escala 100%.';}catch(e){$id('enocLabelFeedback').textContent='No se pudieron generar los códigos. Revisa tu conexión a internet.';}};
+ let detector=null; $id('enocScanStart').onclick=async()=>{try{if(!('BarcodeDetector'in window))throw new Error('Este navegador no dispone de BarcodeDetector. Prueba Chrome actualizado.');detector=new BarcodeDetector({formats:['qr_code']});cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});const video=$id('enocScannerVideo');video.srcObject=cameraStream;await video.play();$id('enocScannerBox').style.display='block';$id('enocScannerStatus').textContent='Apunta la cámara al código QR de la etiqueta.';const scan=async()=>{if(!cameraStream)return;try{const codes=await detector.detect(video);if(codes.length){const value=codes[0].rawValue;const found=variants.find(v=>skuFor(v)===value);$id('enocScannerStatus').textContent=found?`Identificado: ${found.productName} · ${found.size||''} · ${found.color||''} (${skuFor(found)})`:`Código leído: ${value}. No coincide con las variantes cargadas.`;if(found){selected.set(String(found.id),Math.max(1,selected.get(String(found.id))||1));render();}}}catch(e){}scanFrame=requestAnimationFrame(scan);};scan();}catch(e){$id('enocScannerBox').style.display='block';$id('enocScannerStatus').textContent=e.message||'No se pudo iniciar la cámara.';}};
+ $id('enocScanStop').onclick=()=>{if(scanFrame)cancelAnimationFrame(scanFrame);if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;$id('enocScannerBox').style.display='none';};window.addEventListener('afterprint',()=>{$id('enocPrintSheet').innerHTML='';},{once:true});await fetchData();
+}
+
+async function moduleCasheaTickets(){
+ moduleShell("Tickets fiscales Cashea","Busca por número de factura y consulta o imprime el comprobante de cada venta Cashea.",`<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><input id="cxTicketInvoiceSearch" placeholder="Número de factura…" style="flex:1;min-width:220px;padding:12px;border:1px solid var(--line);border-radius:10px"><button class="btn" id="cxTicketSearch">Buscar factura</button><button class="btn ghost" id="cxTicketReload">Actualizar</button></div><div id="cxTicketResults">Cargando ventas Cashea…</div><div id="cxTicketDetail"></div>`);
+ const root=$("cxTicketResults"),detail=$("cxTicketDetail");let ops=[];
+ const metaOf=o=>{try{const n=JSON.parse(o.notes||'{}');return n&&n.enoc_ticket_v1?n:null}catch{return null}};
+ const load=async()=>{root.textContent='Consultando ventas Cashea…';detail.innerHTML='';try{const {data,error}=await db.from('cashea_operations').select('*').order('sale_date',{ascending:false}).limit(1500);if(error)throw error;ops=(data||[]).filter(o=>o.status!=='cancelled'&&metaOf(o));show();}catch(e){root.textContent='No se pudieron cargar los tickets: '+(e.message||e)}};
+ const show=()=>{const q=$("cxTicketInvoiceSearch").value.trim().toLowerCase();const rows=ops.filter(o=>{const m=metaOf(o);return !q||String(m.invoice_number||'').toLowerCase().includes(q)});root.innerHTML=rows.length?tableWrap(['Factura','Cliente','Orden Cashea','Fecha','Total USD','Ticket'],rows.map(o=>{const m=metaOf(o);return `<tr><td><b>${esc(m.invoice_number||'—')}</b></td><td>${esc(m.customer_name||o.customer_name||'—')}</td><td>${esc(o.operation_reference||'—')}</td><td>${esc(o.sale_date||'—')}</td><td>${money(o.sale_total)}</td><td><button class="btn ghost" data-ticket-id="${esc(o.id)}">Ver ticket</button></td></tr>`}).join(''),'No hay ventas Cashea con factura registrada.'): '<p class="lead">No se encontraron facturas.</p>';root.querySelectorAll('[data-ticket-id]').forEach(b=>b.onclick=()=>openTicket(b.dataset.ticketId));};
+ const openTicket=async id=>{detail.innerHTML='<p class="lead">Preparando ticket…</p>';try{const o=ops.find(x=>String(x.id)===String(id));if(!o)throw new Error('La operación ya no está en la lista.');const meta=metaOf(o);const [{data:items,error:ie},{data:reserve,error:re}]=await Promise.all([db.from('cashea_operation_items').select('*').eq('operation_id',id),db.from('cashea_fiscal_reserves').select('*').eq('operation_id',id).maybeSingle()]);if(ie)throw ie;if(re)throw re;const rows=(items||[]).map(x=>`<tr><td>${esc(x.product_name||x.name||'Producto')}</td><td>${esc([x.model_name,x.size,x.color].filter(Boolean).join(' · '))}</td><td>${Number(x.quantity||x.qty||1)}</td><td>${money(x.unit_price||x.price||0)}</td><td>${money(Number(x.quantity||x.qty||1)*Number(x.unit_price||x.price||0))}</td></tr>`).join('');const bs=Number(reserve?.total_bs||0),base=Number(reserve?.taxable_base_bs||0),iva=Number(reserve?.iva_amount_bs||0),pat=Number(reserve?.patente_amount_bs||0);detail.innerHTML=`<article id="cxFiscalTicket" class="card" style="max-width:760px;margin-top:16px;padding:20px;background:#fff;color:#172033"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><h2 style="margin:0">ENOC · TICKET DE VENTA CASHEA</h2><p>Factura: <b>${esc(meta.invoice_number||'—')}</b></p></div><div style="text-align:right">Orden Cashea<br><b>${esc(o.operation_reference||'—')}</b></div></div><hr><h3>Datos del cliente</h3><p><b>Nombre:</b> ${esc(meta.customer_name||o.customer_name||'—')}<br><b>Cédula:</b> ${esc(meta.cedula||'—')}<br><b>Teléfono:</b> ${esc(meta.customer_phone||o.customer_phone||'—')}<br><b>Dirección:</b> ${esc(meta.address||'—')}</p><h3>Productos</h3><div style="overflow:auto"><table class="table"><thead><tr><th>Producto</th><th>Variante</th><th>Cant.</th><th>Precio</th><th>Total</th></tr></thead><tbody>${rows||'<tr><td colspan="5">No hay productos vinculados a esta operación.</td></tr>'}</tbody></table></div><h3>Datos para talonario fiscal</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div>Total venta: <b>${money(o.sale_total)}</b></div><div>Total Bs: <b>${bs.toLocaleString('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2})} Bs</b></div><div>Base imponible: <b>${base.toLocaleString('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2})} Bs</b></div><div>IVA: <b>${iva.toLocaleString('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2})} Bs</b></div><div>Patente: <b>${pat.toLocaleString('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2})} Bs</b></div><div>Tasa BCV: <b>${reserve?.bcv_rate??'—'}</b></div></div><p style="font-size:11px;color:#667085">Fecha: ${esc(o.sale_date||'—')} · Este ticket reproduce los datos guardados en la operación y su resguardo fiscal.</p></article><button class="btn" id="cxTicketPrint" style="margin-top:10px">Imprimir ticket</button>`;$("cxTicketPrint").onclick=()=>{const html=$("cxFiscalTicket").outerHTML;const w=window.open('','_blank','width=800,height=900');if(!w){showModuleError('Permite ventanas emergentes para imprimir el ticket.');return}w.document.write('<html><head><title>Ticket ENOC</title><style>body{font-family:Arial;padding:18px;color:#172033}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:7px;text-align:left}h2,h3{margin:12px 0}</style></head><body>'+html+'</body></html>');w.document.close();w.focus();w.print();};}catch(e){detail.innerHTML='<p style="color:#b42318">No se pudo abrir el ticket: '+esc(e.message||e)+'</p>'}};
+ $("cxTicketSearch").onclick=show;$("cxTicketInvoiceSearch").onkeydown=e=>{if(e.key==='Enter')show()};$("cxTicketReload").onclick=load;await load();
+}
+
 async function moduleClients(){
  moduleShell("Clientes","Perfiles existentes registrados en el sistema.",`<div id="clientsWorkspace">Cargando clientes…</div>`);
  const w=$("clientsWorkspace");try{const {data,error}=await db.from("profiles").select("*").order("created_at",{ascending:false}).limit(500);if(error)throw error;w.innerHTML=tableWrap(["Nombre","Correo","Rol","Registro"],(data||[]).map(p=>`<tr><td>${esc(p.name||p.full_name||"—")}</td><td>${esc(p.email||"—")}</td><td>${esc(p.role||"—")}</td><td>${esc(p.created_at?new Date(p.created_at).toLocaleDateString("es-VE"):"—")}</td></tr>`).join(""));$("moduleMsg").textContent=`${(data||[]).length} perfil(es) cargados.`}catch(e){w.innerHTML="";showModuleError(e)}
 }
 let saleProducts=[], saleModels=[], saleVariants=[], saleCart=[], saleActiveProduct=null, saleCategoryFilter="", saleQuery="";
 async function moduleSale(){
- moduleShell("Nueva venta","Selecciona una categoría para comenzar.",`<div class="sale-page sale-reference-layout">
+ moduleShell("Nueva venta","Selecciona una categoría para comenzar.",`<style>.sale-camera-scanner{margin:12px 0;padding:12px;border:1px solid #d9e3f2;border-radius:14px;background:#f7faff}.sale-camera-scanner[hidden]{display:none}.sale-camera-scanner video{display:block;width:100%;max-height:250px;object-fit:cover;background:#101827;border-radius:10px}.sale-camera-scanner-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;font-size:12px;color:#53627a}.sale-products-heading{gap:10px}.sale-products-heading #saleCameraScanBtn{white-space:nowrap}.sale-cashea-fields textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;padding:10px;font:inherit;min-height:64px}@media(max-width:700px){.sale-camera-scanner-actions{align-items:flex-start;flex-direction:column}}</style><div class="sale-page sale-reference-layout">
   <div class="sale-reference-main">
    <section class="sale-panel sale-category-stage">
-    <div class="sale-category-heading"><div><h1 id="saleStageTitle">Selecciona una categoría</h1><p id="saleStageSubtitle">Elige la categoría para ver los productos disponibles</p></div><label class="sale-category-search-wrap"><span>⌕</span><input id="saleCategorySearch" placeholder="Buscar categoría…" autocomplete="off"></label></div>
+    <div class="sale-category-heading"><div><h1 id="saleStageTitle">Selecciona una categoría</h1><p id="saleStageSubtitle">Elige la categoría para ver los productos disponibles</p></div><label class="sale-category-search-wrap"><span>⌕</span><input id="saleCategorySearch" placeholder="Buscar categoría…" autocomplete="off"></label><button type="button" class="sale-secondary" id="saleCameraScanBtn">▣ Escanear</button></div>
+    <div id="saleCameraScanner" class="sale-camera-scanner" hidden><video id="saleCameraVideo" playsinline muted></video><div class="sale-camera-scanner-actions"><span id="saleCameraStatus">Apunta al QR o código de barras de la etiqueta.</span><button type="button" class="sale-secondary" id="saleCameraStop">Cerrar cámara</button></div></div>
     <div id="saleCategoryGrid" class="sale-category-grid"><p class="sale-note">Cargando categorías…</p></div>
     <div id="saleProductsStage" hidden>
      <div class="sale-products-heading"><button type="button" class="sale-secondary" id="saleBackCategories">← Categorías</button><div><h2 id="saleSelectedCategory">Productos</h2><p id="saleProductsCount"></p></div><label class="sale-category-search-wrap"><span>⌕</span><input id="saleSearch" placeholder="Buscar producto, marca o código…" autocomplete="off"></label></div>
@@ -1578,7 +1618,7 @@ async function moduleSale(){
    <div id="saleCart"></div>
    <section class="sale-operation-box"><h2>Datos de la operación</h2><div class="sale-operation-fields"><label class="sale-field">Canal de venta<select id="saleChannel"><option value="store">Tienda física</option><option value="web">Venta web</option></select></label><label class="sale-field">Cliente (opcional)<input id="saleCustomerSearch" placeholder="Nombre del cliente…" autocomplete="off"><input id="saleCustomerId" type="hidden"></label></div>
     <div class="sale-payment-choice" role="group" aria-label="Método de pago"><button type="button" class="sale-payment-option active" data-payment-choice="Efectivo"><span>▣</span><b>Al contado</b><small>Sin comisión de Cashea</small></button><button type="button" class="sale-payment-option" data-payment-choice="Cashea"><span>◉</span><b>Por Cashea</b><small>Inicial + financiación</small></button></div>
-    <div id="saleCasheaFields" class="sale-cashea-fields" hidden style="display:none;gap:9px;margin:10px 0"><label class="sale-field">Número de orden de Cashea *<input id="saleCasheaOrder" type="text" maxlength="120" required autocomplete="off" placeholder="Introduce el número de orden de Cashea"><small>Obligatorio para confirmar esta venta.</small></label><label class="sale-field">Inicial pagada en tu tienda ($)<input id="saleInitial" type="number" min="0" step="0.01" value="0" inputmode="decimal" placeholder="Ej. 25.00"></label><div class="sale-operation-fields"><label class="sale-field">Comisión sobre el total (%)<input id="saleCommissionSalePct" type="number" min="0" max="100" step="0.01" value="4"></label><label class="sale-field">Comisión sobre lo financiado (%)<input id="saleCommissionFinancedPct" type="number" min="0" max="100" step="0.01" value="4"></label></div><div class="sale-total-line"><span>Monto financiado</span><b id="saleFinanced">$0.00</b></div><div class="sale-total-line"><span>Comisión sobre el total</span><b id="saleCommissionSale">$0.00</b></div><div class="sale-total-line"><span>Comisión sobre lo financiado</span><b id="saleCommissionFinanced">$0.00</b></div><div class="sale-total-line"><span>Total de comisiones</span><b id="saleCommissionTotal">$0.00</b></div></div>
+    <div id="saleCasheaFields" class="sale-cashea-fields" hidden style="display:none;gap:9px;margin:10px 0"><label class="sale-field">Número de orden de Cashea *<input id="saleCasheaOrder" type="text" maxlength="120" required autocomplete="off" placeholder="Introduce el número de orden de Cashea"></label><div class="sale-operation-fields"><label class="sale-field">Cédula del cliente *<input id="saleCasheaCedula" type="text" maxlength="30" autocomplete="off" placeholder="V-12345678" inputmode="text"></label><label class="sale-field">Teléfono del cliente *<input id="saleCasheaPhone" type="tel" maxlength="30" autocomplete="tel" placeholder="0414-1234567" inputmode="tel"></label></div><label class="sale-field">Dirección del cliente *<textarea id="saleCasheaAddress" rows="2" maxlength="500" autocomplete="street-address" placeholder="Dirección completa"></textarea></label><label class="sale-field">Número de factura *<input id="saleCasheaInvoice" type="text" maxlength="80" autocomplete="off" placeholder="Ej. 000125"></label><label class="sale-field">Inicial pagada en tu tienda ($)<input id="saleInitial" type="number" min="0" step="0.01" value="0" inputmode="decimal" placeholder="Ej. 25.00"></label><div class="sale-operation-fields"><label class="sale-field">Comisión sobre el total (%)<input id="saleCommissionSalePct" type="number" min="0" max="100" step="0.01" value="4"></label><label class="sale-field">Comisión sobre lo financiado (%)<input id="saleCommissionFinancedPct" type="number" min="0" max="100" step="0.01" value="4"></label></div><div class="sale-total-line"><span>Monto financiado</span><b id="saleFinanced">$0.00</b></div><div class="sale-total-line"><span>Comisión sobre el total</span><b id="saleCommissionSale">$0.00</b></div><div class="sale-total-line"><span>Comisión sobre lo financiado</span><b id="saleCommissionFinanced">$0.00</b></div><div class="sale-total-line"><span>Total de comisiones</span><b id="saleCommissionTotal">$0.00</b></div></div>
     <div class="sale-totals sale-reference-totals"><div class="sale-total-line"><span>Subtotal / total de venta</span><b id="saleSubtotal">$0.00</b></div><div class="sale-total-line" id="saleCommissionLine" hidden><span>Comisiones estimadas</span><b id="saleCommission">$0.00</b></div><div class="sale-grand-total"><span id="saleNetLabel">Total</span><b id="saleTotal">$0.00</b></div><p id="salePaymentNote" class="sale-payment-note">Pago al contado. No se aplica comisión de Cashea.</p></div>
     <button class="sale-submit" id="saleSubmit">🛒 Confirmar venta</button><p id="saleSubmitFeedback" class="sale-note" aria-live="polite"></p>
    </section>
@@ -1609,6 +1649,23 @@ async function moduleSale(){
  $("saleCategorySearch").oninput=renderCategories;
  $("saleBackCategories").onclick=()=>{$("saleStageTitle").textContent="Selecciona una categoría";$("saleStageSubtitle").textContent="Elige la categoría para ver los productos disponibles";$("saleProductsStage").hidden=true;$("saleCategoryGrid").hidden=false;$("saleCategoryHint").hidden=false;$("saleCategorySearch").closest(".sale-category-search-wrap").hidden=false;saleCategoryFilter="";renderCategories()};
  $("saleSearch").oninput=()=>{saleQuery=$("saleSearch").value.toLowerCase().trim();renderSaleProductsLocal()};
+ // Escáner de ventas: usa el mismo SKU estable que imprime el módulo de etiquetas.
+ let saleCameraStream=null,saleCameraFrame=null,saleCameraBusy=false,saleCameraLast="",saleCameraLastAt=0;
+ const saleSkuForVariant=v=>'ENO-'+String(v.id||'').replace(/[^a-z0-9]/gi,'').slice(-12).toUpperCase();
+ const stopSaleCamera=()=>{if(saleCameraFrame)cancelAnimationFrame(saleCameraFrame);saleCameraFrame=null;if(saleCameraStream){saleCameraStream.getTracks().forEach(t=>t.stop());saleCameraStream=null;}const video=$("saleCameraVideo");if(video)video.srcObject=null;const panel=$("saleCameraScanner");if(panel)panel.hidden=true;saleCameraBusy=false;};
+ $("saleCameraStop").onclick=stopSaleCamera;
+ $("saleCameraScanBtn").onclick=async()=>{try{
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error('Para usar la cámara, abre ENOC mediante HTTPS o localhost y concede permiso de cámara.');
+  $("saleCameraScanner").hidden=false;$("saleCameraStatus").textContent='Preparando cámara y lector QR/Code 128…';
+  const video=$("saleCameraVideo");saleCameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});video.srcObject=saleCameraStream;await video.play();
+  const mr=await db.from('product_models').select('id,product_id,name');if(mr.error)throw mr.error;const models=mr.data||[];const mids=models.map(m=>m.id);if(!mids.length)throw new Error('No hay modelos registrados en el catálogo.');
+  const vr=await db.from('product_model_variants').select('id,model_id,size,color,stock,price,active').in('model_id',mids);if(vr.error)throw vr.error;
+  const modelMap=new Map(models.map(m=>[String(m.id),m]));const productMap=new Map(saleProducts.map(p=>[String(p.id),p]));
+  const scanIndex=new Map((vr.data||[]).filter(v=>v.active!==false).map(v=>{const m=modelMap.get(String(v.model_id)),p=productMap.get(String(m?.product_id));return [saleSkuForVariant(v),{v,m,p}]}).filter(([sku,x])=>x.p&&x.m));
+  const addScanned=value=>{const found=scanIndex.get(String(value||'').trim());if(!found){$("saleCameraStatus").textContent='Código no reconocido en el catálogo: '+value;return;}const {v,m,p}=found,stock=Number(v.stock)||0;if(stock<1){$("saleCameraStatus").textContent=p.name+' · '+(m.name||'')+' sin stock.';return;}const existing=saleCart.find(x=>String(x.variant_id)===String(v.id));if(existing){if(existing.qty+1>stock){$("saleCameraStatus").textContent='Stock insuficiente para '+p.name+' · '+v.size;return;}existing.qty++;}else saleCart.push({variant_id:v.id,product_id:p.id,product_name:p.name,model_id:m.id,model_name:m.name||'Modelo',size:v.size,color:v.color||'',qty:1,price:Number(v.price??p.price)||0,stock});renderSaleCartLocal();$("saleCameraStatus").textContent='✓ '+p.name+' · '+(m.name||'')+' · '+(v.size||'Única')+' · '+(v.color||'')+' agregado al carrito.';};
+  if('BarcodeDetector'in window){const detector=new BarcodeDetector({formats:['qr_code']});const scan=async()=>{if(!saleCameraStream)return;try{const codes=await detector.detect(video);if(codes.length){const value=String(codes[0].rawValue||'').trim(),now=Date.now();if(value!==saleCameraLast||now-saleCameraLastAt>1500){saleCameraLast=value;saleCameraLastAt=now;addScanned(value);}}}catch(e){}if(saleCameraStream)saleCameraFrame=requestAnimationFrame(scan);};$("saleCameraStatus").textContent='Cámara activa. Apunta al QR de la etiqueta ENOC.';scan();}
+  else{await new Promise((resolve,reject)=>{const src='https://unpkg.com/@zxing/browser@0.1.5/umd/index.min.js';const existing=document.querySelector('script[data-enoc-zxing]');if(window.ZXingBrowser)return resolve();const script=existing||document.createElement('script');script.src=src;script.dataset.enocZxing='1';script.onload=resolve;script.onerror=()=>reject(new Error('No se pudo cargar el lector compatible. Comprueba internet y vuelve a intentar.'));if(!existing)document.head.appendChild(script);});const Reader=window.ZXingBrowser?.BrowserQRCodeReader;if(!Reader)throw new Error('No se pudo iniciar el lector QR en este navegador.');const reader=new Reader();$("saleCameraStatus").textContent='Cámara activa. Apunta al QR de la etiqueta ENOC.';reader.decodeFromVideoElement(video,(result)=>{if(result){const value=result.getText(),now=Date.now();if(value!==saleCameraLast||now-saleCameraLastAt>1500){saleCameraLast=value;saleCameraLastAt=now;addScanned(value);}}});}
+ }catch(e){stopSaleCamera();$("saleCameraScanner").hidden=false;$("saleCameraStatus").textContent=e.message||String(e);}};
  $("saleModel").onchange=loadSaleVariantsLocal;$("saleVariant").onchange=updateSaleSummaryLocal;$("saleQty").oninput=updateSaleSummaryLocal;
  $("saleClosePicker").onclick=closeSalePickerLocal;$("saleAdd").onclick=addSaleCartLocal;$("saleSubmit").onclick=submitSaleLocal;
  $("saleClear").onclick=()=>{if(!saleCart.length)return;if(confirm("¿Quitar todos los productos de esta venta? El inventario no cambiará.")){saleCart=[];renderSaleCartLocal()}};
@@ -1732,13 +1789,14 @@ function renderSaleCartLocal(){
 function changeSaleCartLocal(i,d){const x=saleCart[i];if(!x)return;const q=x.qty+d;if(q<1){saleCart.splice(i,1)}else if(q>x.stock){showModuleError("La cantidad supera el stock disponible.");return}else{x.qty=q}renderSaleCartLocal()}
 async function submitSaleLocal(){
  if(!saleCart.length){showModuleError("Agrega al menos un producto al carrito.");return}
- const isCashea=$("salePayment").value==="Cashea",customerName=$("saleCustomerSearch").value.trim(),customerPhone=$("salePhone").value.trim(),reqId=$("saleRequest").value;
+ const isCashea=$("salePayment").value==="Cashea",customerName=$("saleCustomerSearch").value.trim(),customerPhone=(isCashea?$("saleCasheaPhone").value:$("salePhone").value).trim(),reqId=$("saleRequest").value;
  const discountPct=Math.min(100,Math.max(0,Number($("saleDiscount").value)||0)),subtotal=saleCart.reduce((a,x)=>a+x.price*x.qty,0),discountAmount=subtotal*discountPct/100,total=subtotal-discountAmount;
  const initial=isCashea?Math.max(0,Number($("saleInitial")?.value)||0):0,salePct=isCashea?Number($("saleCommissionSalePct")?.value??4):0,financedPct=isCashea?Number($("saleCommissionFinancedPct")?.value??4):0,financed=isCashea?Math.max(0,total-initial):0,commissionSale=isCashea?total*salePct/100:0,commissionFinanced=isCashea?financed*financedPct/100:0,commission=commissionSale+commissionFinanced,net=isCashea?financed-commission:total;
  if(isCashea){
   const casheaOrder=$("saleCasheaOrder").value.trim();
   if(!casheaOrder){showModuleError("Introduce el número de orden de Cashea. Es obligatorio para confirmar la venta.");$("saleCasheaOrder").focus();return}
   if(!customerName){showModuleError("Para una venta Cashea, indica el nombre del cliente.");$("saleCustomerSearch").focus();return}
+  if(!$("saleCasheaCedula").value.trim()||!customerPhone||!$("saleCasheaAddress").value.trim()||!$("saleCasheaInvoice").value.trim()){showModuleError("Completa cédula, teléfono, dirección y número de factura para la venta Cashea.");return}
   if(!Number.isFinite(initial)||initial<0||initial>total){showModuleError("La inicial debe estar entre $0 y el total de la venta.");$("saleInitial").focus();return}
   if(!Number.isFinite(salePct)||salePct<0||salePct>100||!Number.isFinite(financedPct)||financedPct<0||financedPct>100){showModuleError("Las comisiones deben estar entre 0 % y 100 %.");return}
  }
@@ -1751,12 +1809,13 @@ async function submitSaleLocal(){
  const items=saleCart.map(x=>({variant_id:x.variant_id,product_id:x.product_id,product_name:x.product_name,sku:saleProducts.find(p=>String(p.id)===String(x.product_id))?.sku||null,model_name:x.model_name,size:x.size,color:x.color,quantity:x.qty,unit_price:Number(x.price)}));
  if(isCashea){
   const d={customer_name:customerName,customer_phone:customerPhone||null,sale_date:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10),currency:"USD",operation_reference:$("saleCasheaOrder").value.trim(),notes:"Venta registrada desde Ventas unificadas",sales_channel:$("saleChannel").value==="store"?"physical":"web",sale_total:Number(total.toFixed(2)),initial_amount:Number(initial.toFixed(2)),commission_sale_pct:salePct,commission_financed_pct:financedPct};
-  const payload={...d,notes:`Venta registrada desde Ventas unificadas${discountPct>0?` · Descuento aplicado: ${discountPct}% (${discountAmount.toFixed(2)} USD)`:''}`};
+  const casheaMeta={enoc_ticket_v1:true,invoice_number:$("saleCasheaInvoice").value.trim(),cedula:$("saleCasheaCedula").value.trim(),address:$("saleCasheaAddress").value.trim(),customer_name:customerName,customer_phone:customerPhone,discount_percent:discountPct,discount_amount_usd:Number(discountAmount.toFixed(2))};
+  const payload={...d,notes:JSON.stringify(casheaMeta)};
   const {data:created,error:rpcErr}=await db.rpc("register_cashea_sale_with_fiscal_reserve",{p_operation:payload,p_items:items});
   if(rpcErr){showModuleError("No se pudo completar la venta Cashea. La operación, el inventario y el resguardo fiscal permanecen sin cambios. Detalle: "+rpcErr.message);return}
   if(!created||created.ok!==true){showModuleError(created?.message||"La base de datos no confirmó la venta Cashea.");return}
   const id=created.operation_id;
-  saleCart=[];$("saleInitial").value="0";$("saleCasheaOrder").value="";$("saleName").value="";$("salePhone").value="";$("saleReference").value="";$("saleCustomerSearch").value="";$("saleCustomerId").value="";renderSaleCartLocal();
+  saleCart=[];$("saleInitial").value="0";$("saleCasheaOrder").value="";$("saleCasheaCedula").value="";$("saleCasheaPhone").value="";$("saleCasheaAddress").value="";$("saleCasheaInvoice").value="";$("saleName").value="";$("salePhone").value="";$("saleReference").value="";$("saleCustomerSearch").value="";$("saleCustomerId").value="";renderSaleCartLocal();
   const msg=`Venta Cashea ${id} confirmada. Resguardo fiscal creado con tasa BCV ${Number(created.bcv_rate).toFixed(4)} del ${created.bcv_rate_date}. Inicial: ${money(initial)} · Financiado: ${money(financed)} · Neto estimado: ${money(net)}.`;$('moduleMsg').textContent=msg;if($('saleSubmitFeedback'))$('saleSubmitFeedback').textContent='✓ '+msg;return;
  }
  const storeSale=$("saleType").value==="store",manualCustomerName=storeSale?"Venta en tienda":(customerName||"Cliente"),orderNumber="V"+Date.now().toString().slice(-8),orderItems=saleCart.map(x=>({product_id:x.product_id,name:x.product_name,model:x.model_name,model_id:x.model_id,size:x.size,color:x.color,qty:x.qty,price:x.price}));
@@ -3752,6 +3811,188 @@ input[type=checkbox],input[type=radio]{accent-color:var(--blue)}
   }
 })();
 
+</script>
+
+
+<style id="enoc-binance-rate-css">
+/* ── Tasa Binance P2P (compra USDT/VES) en la barra superior ─────────── */
+.enoc-rate{
+  --er-blue:var(--blue,#0071E3);
+  display:flex;flex-direction:column;justify-content:center;gap:2px;flex:none;min-width:0;max-width:100%;
+  height:40px;margin-left:4px;padding:0 14px 0 12px;box-sizing:border-box;border-radius:12px;background:#fff;
+  box-shadow:var(--sh-1,0 0 0 .5px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04)),inset 0 0 0 1px rgba(0,113,227,.10);
+  font-family:var(--font,inherit);color:var(--ink,#1D1D1F);line-height:1;cursor:default;-webkit-user-select:none;user-select:none;
+}
+.enoc-rate-row{display:flex;align-items:center;gap:6px;min-width:0;font-size:10px;line-height:12px}
+.enoc-rate-label{flex:none;color:var(--er-blue);font-weight:700;letter-spacing:.08em;white-space:nowrap}
+.enoc-rate-time{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--faint,#8E8E93);font-weight:500;letter-spacing:0;font-variant-numeric:tabular-nums}
+.enoc-rate-value{display:block;font-size:16px;line-height:18px;font-weight:650;letter-spacing:-.02em;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--ink,#1D1D1F)}
+.enoc-rate[data-has="0"] .enoc-rate-value{color:var(--faint,#8E8E93)}
+.enoc-rate-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--faint,#8E8E93)}
+.enoc-rate[data-state="ok"] .enoc-rate-dot{background:var(--ok,#248A3D);box-shadow:0 0 0 3px var(--ok-soft,rgba(52,199,89,.16))}
+.enoc-rate[data-state="loading"] .enoc-rate-dot,.enoc-rate[data-state="refreshing"] .enoc-rate-dot{background:var(--er-blue);animation:enocRatePulse 1.1s ease-in-out infinite}
+.enoc-rate[data-state="stale"] .enoc-rate-dot{background:var(--warn,#B25000);box-shadow:0 0 0 3px var(--warn-soft,rgba(255,159,10,.16))}
+.enoc-rate[data-state="error"] .enoc-rate-dot{background:var(--bad,#D70015);box-shadow:0 0 0 3px var(--bad-soft,rgba(255,59,48,.12))}
+.enoc-rate-flag{flex:none;display:inline-grid;place-items:center;width:13px;height:13px;border-radius:50%;background:var(--bad-soft,rgba(255,59,48,.12));color:var(--bad,#D70015);font-size:9px;font-weight:800;line-height:1}
+.enoc-rate-flag[hidden]{display:none}
+@keyframes enocRatePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
+@media(prefers-reduced-motion:reduce){.enoc-rate-dot{animation:none!important}}
+@media(prefers-contrast:more){.enoc-rate{box-shadow:0 0 0 1px var(--line-2,rgba(0,0,0,.4))}}
+/* El buscador puede ceder espacio para que la tasa nunca desplace el resto de la barra */
+@media(min-width:861px){.top .top-search{min-width:0}}
+/* Tablet: se libera espacio ocultando el texto de conexión (igual que ya ocurre en móvil) y se evita que campana/perfil se compriman */
+@media(min-width:861px) and (max-width:1180px){
+  .top .top-connection{display:none}.top .top-notification,.top .top-profile,.top #enocPushBtn{flex:none}
+}
+@media(min-width:861px) and (max-width:1100px){
+  .enoc-rate{padding:0 11px 0 10px}.enoc-rate-value{font-size:15px}.enoc-rate .er-pre{display:none}
+}
+/* Móvil: el buscador está oculto, la tasa queda junto a la marca */
+@media(max-width:860px){
+  /* centrada en el espacio libre entre la marca y los botones */
+  .top .sp{flex:0 0 0;width:0;min-width:0}
+  .enoc-rate{margin:0 auto;height:38px;padding:0 12px;gap:1px;flex:0 1 auto;justify-content:center}
+  .enoc-rate-row{gap:6px;font-size:10px;line-height:12px}
+  .enoc-rate-time{color:var(--mute,#6E6E73)}
+  .enoc-rate-value{font-size:15.5px;line-height:18px}
+  .enoc-rate .er-pre{display:none}
+  .enoc-rate-dot{width:6px;height:6px}
+  .enoc-rate[data-state="ok"] .enoc-rate-dot,.enoc-rate[data-state="stale"] .enoc-rate-dot,.enoc-rate[data-state="error"] .enoc-rate-dot{box-shadow:0 0 0 2px var(--dot-halo,rgba(52,199,89,.18))}
+  .enoc-rate[data-state="stale"]{--dot-halo:rgba(255,159,10,.2)}
+  .enoc-rate[data-state="error"]{--dot-halo:rgba(255,59,48,.16)}
+}
+@media(max-width:380px){
+  .enoc-rate{padding:0 10px}.enoc-rate-row{gap:5px;font-size:9.5px}.enoc-rate-label{letter-spacing:.05em}.enoc-rate-value{font-size:15px}
+}
+@media(max-width:860px){.top #enocPushBtn,.top .top-profile{flex:none}}
+@media(max-width:350px){
+  .top{gap:8px}.top .m-brand{font-size:19px}
+  .enoc-rate{padding:0 9px}.enoc-rate-row{gap:4px;font-size:9px}.enoc-rate-label{letter-spacing:.03em}.enoc-rate-value{font-size:14.5px}
+}
+</style>
+<script id="enoc-binance-rate">
+/* Tasa de COMPRA USDT/VES de Binance P2P — fuente: usdt.com.ve (API pública, CC-BY-4.0).
+   Endpoint documentado en https://www.usdt.com.ve/widget :
+   GET https://www.usdt.com.ve/api/v1/rates/current → data.binance.buy_rate (Bs. por 1 USDT).
+   Solo se lee binance.buy_rate; no se usan sell_rate, bybit, bcv ni promedios. Independiente de auth/Supabase. */
+(function(){
+  'use strict';
+  var API_URL='https://www.usdt.com.ve/api/v1/rates/current';
+  var REFRESH_MS=5*60*1000;   // actualización normal
+  var RETRY_MS=60*1000;       // reintento tras un fallo
+  var TIMEOUT_MS=12000;       // tiempo máximo por solicitud
+  var STALE_MS=30*60*1000;    // aviso si la propia fuente no se actualiza
+
+  var root=document.getElementById('enocRate');
+  if(!root) return;
+  var elValue=document.getElementById('enocRateValue');
+  var elClock=document.getElementById('enocRateClock');
+  var elPre=root.querySelector('.er-pre');
+  var elFlag=document.getElementById('enocRateFlag');
+
+  var rate=null, updatedAt=null, capturedAt=null;   // última tasa VÁLIDA
+  var inFlight=false, timer=null, needsRefresh=false, lastError=null;
+
+  function pad(n){return n<10?'0'+n:String(n)}
+  function fmtTime(d){return pad(d.getHours())+':'+pad(d.getMinutes())}
+  function fmtRate(n){
+    var p=n.toFixed(2).split('.');
+    p[0]=p[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+    return 'Bs. '+p[0]+','+p[1];
+  }
+
+  function parseResponse(json){
+    if(!json||json.success===false||!json.data||!json.data.binance) throw new Error('Respuesta inesperada de la API');
+    var raw=json.data.binance.buy_rate;
+    var n=typeof raw==='number'?raw:(typeof raw==='string'&&raw.trim()!==''?Number(raw):NaN);
+    if(!isFinite(n)||n<=0||n>1e7) throw new Error('buy_rate no válido');
+    var c=json.data.captured_at?new Date(json.data.captured_at):null;
+    if(c&&isNaN(c.getTime())) c=null;
+    return {rate:n,captured:c};
+  }
+
+  function paint(state){
+    var has=rate!==null;
+    var isStale=has&&capturedAt&&(Date.now()-capturedAt.getTime()>STALE_MS);
+    if(state==='idle') state=!has?'error':(lastError?'error':(isStale?'stale':'ok'));
+    root.setAttribute('data-state',state);
+    root.setAttribute('data-has',has?'1':'0');
+    elValue.textContent=has?fmtRate(rate):'Bs. —';
+    elFlag.hidden=state!=='error';
+
+    var clock,pre=true,tip,aria;
+    if(has){
+      clock=fmtTime(updatedAt);
+      tip='Tasa de COMPRA de USDT en Binance P2P (VES). Última actualización exitosa: '+clock+'.';
+      if(capturedAt) tip+=' Dato capturado por la fuente: '+fmtTime(capturedAt)+'.';
+      if(state==='error') tip+=' No se pudo actualizar; se conserva la última tasa válida.';
+      else if(state==='stale') tip+=' Aviso: la fuente no ha publicado datos nuevos en más de 30 minutos.';
+      tip+=' Se actualiza cada 5 minutos. Fuente: usdt.com.ve';
+      aria='Binance P2P, tasa de compra '+fmtRate(rate)+', actualizada a las '+clock+(state==='error'?'. No se pudo actualizar.':'');
+    }else if(state==='error'){
+      clock='No disponible';pre=false;
+      tip='No se pudo obtener la tasa de Binance P2P. Se reintentará automáticamente.';
+      aria='Binance P2P, tasa no disponible';
+    }else{
+      clock='Cargando…';pre=false;
+      tip='Cargando la tasa de compra de Binance P2P…';
+      aria='Binance P2P, tasa de compra: cargando';
+    }
+    elClock.textContent=clock;
+    elPre.hidden=!pre;
+    root.title=tip;
+    root.setAttribute('aria-label',aria);
+  }
+
+  function schedule(ms){
+    clearTimeout(timer);
+    timer=setTimeout(tick,ms);
+  }
+
+  function tick(){
+    // Pestaña oculta: no consumir red; se refresca al volver.
+    if(document.hidden){needsRefresh=true;schedule(REFRESH_MS);return}
+    refresh();
+  }
+
+  function refresh(){
+    if(inFlight) return;             // nunca dos solicitudes simultáneas
+    inFlight=true;needsRefresh=false;
+    clearTimeout(timer);
+    paint(rate!==null?'refreshing':'loading');
+
+    var ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+    var abortTimer=setTimeout(function(){if(ctrl)ctrl.abort()},TIMEOUT_MS);
+    var ok=false;
+
+    fetch(API_URL,{method:'GET',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:ctrl?ctrl.signal:undefined})
+      .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+      .then(parseResponse)
+      .then(function(res){
+        rate=res.rate;capturedAt=res.captured;updatedAt=new Date();lastError=null;ok=true;
+      })
+      .catch(function(err){
+        lastError=err||new Error('Error desconocido');   // se conserva la última tasa válida
+        if(window.console&&console.warn) console.warn('[ENOC] Tasa Binance P2P no actualizada:',lastError.message||lastError);
+      })
+      .then(function(){
+        clearTimeout(abortTimer);
+        inFlight=false;
+        paint('idle');
+        schedule(ok?REFRESH_MS:RETRY_MS);
+      });
+  }
+
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden) return;
+    var age=updatedAt?Date.now()-updatedAt.getTime():Infinity;
+    if(needsRefresh||age>=REFRESH_MS||(lastError&&!inFlight)) refresh();
+  });
+  window.addEventListener('online',function(){if(lastError) refresh()});
+
+  paint('loading');
+  refresh();
+})();
 </script>
 
 </body>
