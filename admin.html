@@ -1681,13 +1681,164 @@ async function moduleClients(){
  moduleShell("Clientes","Perfiles existentes registrados en el sistema.",`<div id="clientsWorkspace">Cargando clientes…</div>`);
  const w=$("clientsWorkspace");try{const {data,error}=await db.from("profiles").select("*").order("created_at",{ascending:false}).limit(500);if(error)throw error;w.innerHTML=tableWrap(["Nombre","Correo","Rol","Registro"],(data||[]).map(p=>`<tr><td>${esc(p.name||p.full_name||"—")}</td><td>${esc(p.email||"—")}</td><td>${esc(p.role||"—")}</td><td>${esc(p.created_at?new Date(p.created_at).toLocaleDateString("es-VE"):"—")}</td></tr>`).join(""));$("moduleMsg").textContent=`${(data||[]).length} perfil(es) cargados.`}catch(e){w.innerHTML="";showModuleError(e)}
 }
+/* ===== ENOC · Escáner de Ventas · lector Code 128 propio =====
+   Sin CDN, sin BarcodeDetector (no existe en Safari iOS) y sin tocar el lector del módulo de Etiquetas.
+   · Mide bordes con precisión sub-píxel y compara distancias entre bordes del mismo tipo (inmune al "engorde" de barras por desenfoque).
+   · Soporta Code 128 A/B/C con cambios de set, FNC y SHIFT; valida el dígito de control; lee también códigos invertidos.
+   · Analiza líneas horizontales y verticales dentro de la zona visible del video. */
+const ENOC_SALE_C128=['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132','221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313','231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111','314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111','111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141','114131','311141','411131','211412','211214','211232','233111'];
+const ENOC_SALE_C128_P=ENOC_SALE_C128.map(s=>s.split('').map(Number));
+
+function enocSaleGray(data,w,h){
+  const out=new Float32Array(w);
+  for(let y=0;y<h;y++){let q=y*w*4;for(let x=0;x<w;x++,q+=4)out[x]+=data[q]*0.30+data[q+1]*0.59+data[q+2]*0.11;}
+  if(h>1)for(let x=0;x<w;x++)out[x]/=h;
+  return out;
+}
+
+/* Bordes (cruces del umbral local) con interpolación lineal sub-píxel. */
+function enocSaleEdges(g){
+  const n=g.length;let gmin=255,gmax=0;
+  for(let i=0;i<n;i++){const v=g[i];if(v<gmin)gmin=v;if(v>gmax)gmax=v;}
+  if(n<64||gmax-gmin<28)return null;
+  const B=Math.max(16,Math.round(n/48)),nb=Math.ceil(n/B),bmin=new Float32Array(nb).fill(255),bmax=new Float32Array(nb);
+  for(let i=0;i<n;i++){const b=(i/B)|0,v=g[i];if(v<bmin[b])bmin[b]=v;if(v>bmax[b])bmax[b]=v;}
+  const thr=new Float32Array(nb),R=3;
+  for(let b=0;b<nb;b++){let lo=255,hi=0;for(let j=Math.max(0,b-R);j<=Math.min(nb-1,b+R);j++){if(bmin[j]<lo)lo=bmin[j];if(bmax[j]>hi)hi=bmax[j];}thr[b]=(hi-lo<24)?-1:(lo+hi)/2;}
+  const pos=[],dir=[];let prev=g[0]-thr[0];
+  for(let i=1;i<n;i++){
+    const cur=g[i]-thr[(i/B)|0];
+    if((prev<0)!==(cur<0)){
+      const p=i-1+prev/(prev-cur)+0.5;
+      if(pos.length&&p-pos[pos.length-1]<0.7){pos.pop();dir.pop();}else{pos.push(p);dir.push(cur<0);}
+    }
+    prev=cur;
+  }
+  return pos.length>=30?{pos,dir}:null;
+}
+
+/* Compara 6 elementos (barra-espacio-barra-espacio-barra-espacio) con la tabla.
+   Normaliza por la distancia total (borde a borde del mismo tipo) y descuenta un sesgo de blur acotado. */
+function enocSaleMatch(pos,k,only){
+  const T=pos[k+6]-pos[k];if(!(T>6))return null;
+  const f=11/T,m=[0,0,0,0,0,0];
+  for(let i=0;i<6;i++)m[i]=(pos[k+i+1]-pos[k+i])*f;
+  let best=-1,bs=1e9,second=1e9;const N=only?only.length:107;
+  for(let c=0;c<N;c++){
+    const idx=only?only[c]:c,p=ENOC_SALE_C128_P[idx];
+    let d=0;for(let i=0;i<6;i++){const r=m[i]-p[i];d+=(i&1)?-r:r;}
+    d/=6;if(d>0.3)d=0.3;else if(d<-0.3)d=-0.3;
+    let sc=0;for(let i=0;i<6;i++){const r=m[i]-p[i]-((i&1)?-d:d);sc+=r*r;}
+    if(sc<bs){second=bs;bs=sc;best=idx;}else if(sc<second)second=sc;
+  }
+  const rms=Math.sqrt(bs/6);
+  return {v:best,rms,gap:Math.sqrt(second/6)-rms,T};
+}
+
+function enocSaleC128Text(vals){
+  let set=vals[0]===103?'A':vals[0]===104?'B':'C',shift=false,out='';
+  for(let i=1;i<vals.length;i++){
+    const v=vals[i];
+    if(set==='C'){
+      if(v<100)out+=(v<10?'0':'')+v;
+      else if(v===100)set='B';
+      else if(v===101)set='A';
+      else if(v!==102)return '';
+    }else{
+      const use=shift?(set==='A'?'B':'A'):set;shift=false;
+      if(v<96)out+=String.fromCharCode(use==='A'?(v<64?v+32:v-64):v+32);
+      else if(v>102)return '';
+      else if(v===98)shift=true;
+      else if(v===99)set='C';
+      else if(v===100){if(set==='A')set='B';}
+      else if(v===101){if(set==='B')set='A';}
+    }
+  }
+  return out;
+}
+
+function enocSaleDecodeEdges(pos,dir){
+  const m=pos.length;
+  for(let k=0;k+7<m;k++){
+    if(!dir[k])continue;
+    const T=pos[k+6]-pos[k];if(T<8)continue;
+    if(k>0&&pos[k]-pos[k-1]<T/11*3)continue;               /* zona de silencio previa */
+    const st=enocSaleMatch(pos,k,[103,104,105]);
+    if(!st||st.rms>0.32||st.gap<0.1)continue;
+    const vals=[st.v];let at=k+6,ok=false;
+    for(let guard=0;guard<80&&at+6<m;guard++){
+      const sy=enocSaleMatch(pos,at,null);
+      if(!sy||sy.rms>0.34||sy.gap<0.08)break;
+      if(sy.v===106){const mod=sy.T/11,last=at+7<m?pos[at+7]-pos[at+6]:null;ok=last===null||(last>=0.9*mod&&last<=3.6*mod);break;}
+      vals.push(sy.v);at+=6;
+    }
+    if(!ok||vals.length<3)continue;
+    const chk=vals.pop();let sum=vals[0];for(let i=1;i<vals.length;i++)sum+=vals[i]*i;
+    if(sum%103!==chk)continue;                              /* dígito de control */
+    const text=enocSaleC128Text(vals);if(text)return text;
+  }
+  return null;
+}
+
+function enocSaleDecodeGray(g){
+  let e=enocSaleEdges(g),t=e&&enocSaleDecodeEdges(e.pos,e.dir);if(t)return t;
+  const n=g.length,r=new Float32Array(n);for(let i=0;i<n;i++)r[i]=g[n-1-i];   /* código al revés */
+  e=enocSaleEdges(r);return e&&enocSaleDecodeEdges(e.pos,e.dir);
+}
+
+/* Bucle de captura: lee franjas finas del video (nunca el fotograma completo) en horizontal y vertical. */
+function enocSaleScanLoop(video,onCode,isAlive,onGone,onReady){
+  const BH=4,FR=[0.5,0.42,0.58,0.34,0.66,0.26,0.74];
+  const ch=document.createElement('canvas'),cv=document.createElement('canvas');
+  const ch2=ch.getContext('2d',{willReadFrequently:true}),cv2=cv.getContext('2d',{willReadFrequently:true});
+  let stopped=false,raf=0,last=0,phase=0,lastT=-1,ready=false;
+  const visible=()=>{
+    const vw=video.videoWidth,vh=video.videoHeight,cw=video.clientWidth||vw,chh=video.clientHeight||vh;
+    const sc=Math.max(cw/vw,chh/vh),sw=Math.min(vw,cw/sc),sh=Math.min(vh,chh/sc);
+    return {x:Math.round((vw-sw)/2),y:Math.round((vh-sh)/2),w:Math.floor(sw),h:Math.floor(sh)};
+  };
+  const grab=(vert,off,r)=>{
+    if(!vert){
+      const y=Math.max(r.y,Math.min(r.y+r.h-BH,Math.round(r.y+r.h*off-BH/2)));
+      if(ch.width!==r.w||ch.height!==BH){ch.width=r.w;ch.height=BH;}
+      ch2.drawImage(video,r.x,y,r.w,BH,0,0,r.w,BH);
+      return {data:ch2.getImageData(0,0,r.w,BH).data,w:r.w,h:BH};
+    }
+    const x=Math.max(r.x,Math.min(r.x+r.w-BH,Math.round(r.x+r.w*off-BH/2)));
+    if(cv.width!==r.h||cv.height!==BH){cv.width=r.h;cv.height=BH;}
+    cv2.setTransform(0,1,1,0,-r.y,-x);                       /* traspone: columna del video → fila del canvas */
+    cv2.drawImage(video,x,r.y,BH,r.h,x,r.y,BH,r.h);
+    return {data:cv2.getImageData(0,0,r.h,BH).data,w:r.h,h:BH};
+  };
+  const tick=now=>{
+    if(stopped)return;
+    raf=requestAnimationFrame(tick);
+    if(now-last<110)return;
+    last=now;
+    if(!isAlive()){stopped=true;cancelAnimationFrame(raf);try{onGone&&onGone()}catch(e){}return;}
+    if(video.readyState<2||!video.videoWidth||video.paused||video.currentTime===lastT)return;
+    lastT=video.currentTime;
+    try{
+      const r=visible();if(r.w<64||r.h<64)return;
+      if(!ready){ready=true;try{onReady&&onReady(video.videoWidth,video.videoHeight)}catch(e){}}
+      const vert=(phase++&1)===1;
+      for(const off of FR){
+        const b=grab(vert,off,r),text=enocSaleDecodeGray(enocSaleGray(b.data,b.w,b.h));
+        if(text){onCode(text);break;}
+      }
+    }catch(e){console.warn('ENOC scan frame',e);}
+  };
+  raf=requestAnimationFrame(tick);
+  return {stop:()=>{stopped=true;cancelAnimationFrame(raf);}};
+}
+
 let saleProducts=[], saleModels=[], saleVariants=[], saleCart=[], saleActiveProduct=null, saleCategoryFilter="", saleQuery="";
 async function moduleSale(){
- moduleShell("Nueva venta","Selecciona una categoría para comenzar.",`<style>.sale-camera-scanner{margin:12px 0;padding:12px;border:1px solid #d9e3f2;border-radius:14px;background:#f7faff}.sale-camera-scanner[hidden]{display:none}.sale-camera-scanner video{display:block;width:100%;max-height:250px;object-fit:cover;background:#101827;border-radius:10px}.sale-camera-scanner-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;font-size:12px;color:#53627a}.sale-products-heading{gap:10px}.sale-products-heading #saleCameraScanBtn{white-space:nowrap}.sale-cashea-fields textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;padding:10px;font:inherit;min-height:64px}@media(max-width:700px){.sale-camera-scanner-actions{align-items:flex-start;flex-direction:column}}</style><div class="sale-page sale-reference-layout">
+ moduleShell("Nueva venta","Selecciona una categoría para comenzar.",`<style>.sale-camera-scanner{margin:12px 0;padding:12px;border:1px solid #d9e3f2;border-radius:14px;background:#f7faff}.sale-camera-scanner[hidden]{display:none}.sale-camera-scanner{transition:border-color .15s,box-shadow .15s}.sale-camera-scanner.ok{border-color:#1a9b55;box-shadow:0 0 0 3px rgba(26,155,85,.22)}.sale-camera-scanner.err{border-color:#d33a3a;box-shadow:0 0 0 3px rgba(211,58,58,.2)}.sale-camera-view{position:relative;border-radius:10px;overflow:hidden;background:#101827}.sale-camera-scanner video{display:block;width:100%;height:min(44vh,320px);object-fit:cover;background:#101827;border-radius:10px}.sale-camera-aim{position:absolute;inset:14% 5%;border:2px solid rgba(255,255,255,.9);border-radius:12px;pointer-events:none;box-shadow:0 0 0 999px rgba(0,0,0,.2)}.sale-camera-aim:after{content:'';position:absolute;left:4%;right:4%;top:50%;height:2px;background:rgba(255,64,64,.85)}.sale-camera-scanner-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;font-size:12px;color:#53627a}.sale-products-heading{gap:10px}.sale-products-heading #saleCameraScanBtn{white-space:nowrap}.sale-cashea-fields textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;padding:10px;font:inherit;min-height:64px}@media(max-width:700px){.sale-camera-scanner-actions{align-items:flex-start;flex-direction:column}}</style><div class="sale-page sale-reference-layout">
   <div class="sale-reference-main">
    <section class="sale-panel sale-category-stage">
     <div class="sale-category-heading"><div><h1 id="saleStageTitle">Selecciona una categoría</h1><p id="saleStageSubtitle">Elige la categoría para ver los productos disponibles</p></div><label class="sale-category-search-wrap"><span>⌕</span><input id="saleCategorySearch" placeholder="Buscar categoría…" autocomplete="off"></label><button type="button" class="sale-secondary" id="saleCameraScanBtn">▣ Escanear</button></div>
-    <div id="saleCameraScanner" class="sale-camera-scanner" hidden><video id="saleCameraVideo" playsinline muted></video><div class="sale-camera-scanner-actions"><span id="saleCameraStatus">Apunta al QR o código de barras de la etiqueta.</span><button type="button" class="sale-secondary" id="saleCameraStop">Cerrar cámara</button></div></div>
+    <div id="saleCameraScanner" class="sale-camera-scanner" hidden><div class="sale-camera-view"><video id="saleCameraVideo" playsinline muted autoplay></video><div class="sale-camera-aim" aria-hidden="true"></div></div><div class="sale-camera-scanner-actions"><span id="saleCameraStatus" aria-live="polite">Apunta al código de barras de la etiqueta.</span><button type="button" class="sale-secondary" id="saleCameraStop">Cerrar cámara</button></div></div>
     <div id="saleCategoryGrid" class="sale-category-grid"><p class="sale-note">Cargando categorías…</p></div>
     <div id="saleProductsStage" hidden>
      <div class="sale-products-heading"><button type="button" class="sale-secondary" id="saleBackCategories">← Categorías</button><div><h2 id="saleSelectedCategory">Productos</h2><p id="saleProductsCount"></p></div><label class="sale-category-search-wrap"><span>⌕</span><input id="saleSearch" placeholder="Buscar producto, marca o código…" autocomplete="off"></label></div>
@@ -1739,27 +1890,95 @@ async function moduleSale(){
  $("saleCategorySearch").oninput=renderCategories;
  $("saleBackCategories").onclick=()=>{$("saleStageTitle").textContent="Selecciona una categoría";$("saleStageSubtitle").textContent="Elige la categoría para ver los productos disponibles";$("saleProductsStage").hidden=true;$("saleCategoryGrid").hidden=false;$("saleCategoryHint").hidden=false;$("saleCategorySearch").closest(".sale-category-search-wrap").hidden=false;saleCategoryFilter="";renderCategories()};
  $("saleSearch").oninput=()=>{saleQuery=$("saleSearch").value.toLowerCase().trim();renderSaleProductsLocal()};
- // Escáner de ventas: usa el mismo SKU estable que imprime el módulo de etiquetas.
- let saleCameraStream=null,saleCameraFrame=null,saleCameraBusy=false,saleCameraLast="",saleCameraLastAt=0,saleZXingControls=null;
- const saleSkuForVariant=v=>{const raw=String(v.id||'').replace(/-/g,'').toLowerCase();if(/^[0-9a-f]{32}$/.test(raw)){try{return BigInt('0x'+raw).toString(10).padStart(39,'0')}catch(e){}}return raw.toUpperCase();};
+ // Escáner de ventas v2: lee el SKU estable (UUID → 39 dígitos, Code 128-C) que imprime el módulo de etiquetas.
+ // Cada lectura consulta el stock actual de ESA variante en la base (solo lectura) antes de agregarla al carrito.
+ try{window.__enocSaleScanStop&&window.__enocSaleScanStop()}catch(e){}
+ const saleVideoEl=$("saleCameraVideo"),salePanelEl=$("saleCameraScanner");
+ let saleScanCtl=null,saleScanStream=null,saleScanActive=false,saleScanStarting=false,saleScanBusy=false,saleScanLast="",saleScanSeenAt=0,saleScanGotRead=false,saleHintTimer=0,saleAudio=null;
+ const saleModelCache=new Map();
  const normalizeSaleScannedCode=value=>{let v=String(value||'').replace(/[\s\u200B-\u200D\uFEFF]/g,'').trim();if(/^0\d{39}$/.test(v))v=v.slice(1);return v;};
- const stopSaleCamera=()=>{if(saleCameraFrame)cancelAnimationFrame(saleCameraFrame);saleCameraFrame=null;try{saleZXingControls?.stop?.()}catch(e){}saleZXingControls=null;if(saleCameraStream){saleCameraStream.getTracks().forEach(t=>t.stop());saleCameraStream=null;}const video=$("saleCameraVideo");if(video){video.pause?.();video.srcObject=null;}const panel=$("saleCameraScanner");if(panel)panel.hidden=true;saleCameraBusy=false;};
- $("saleCameraStop").onclick=stopSaleCamera;
- $("saleCameraScanBtn").onclick=async()=>{try{
-  if(!navigator.mediaDevices?.getUserMedia)throw new Error('Safari necesita que abras ENOC desde HTTPS y permitas el acceso a la cámara.');
-  stopSaleCamera();$("saleCameraScanner").hidden=false;$("saleCameraStatus").textContent='Preparando cámara trasera y lector…';
-  const video=$("saleCameraVideo");video.setAttribute('playsinline','');video.setAttribute('autoplay','');video.muted=true;
-  const mr=await db.from('product_models').select('id,product_id,name');if(mr.error)throw mr.error;const models=mr.data||[];const mids=models.map(m=>m.id);if(!mids.length)throw new Error('No hay modelos registrados en el catálogo.');
-  const [vr,pr]=await Promise.all([db.from('product_model_variants').select('id,model_id,size,color,stock,price,active').in('model_id',mids),db.from('products').select('id,name,price,active')]);if(vr.error)throw vr.error;if(pr.error)throw pr.error;
-  const modelMap=new Map(models.map(m=>[String(m.id),m]));const productMap=new Map((pr.data||[]).filter(p=>p.active!==false).map(p=>[String(p.id),p]));
-  const scanIndex=new Map((vr.data||[]).filter(v=>v.active!==false).map(v=>{const m=modelMap.get(String(v.model_id)),p=productMap.get(String(m?.product_id));return [saleSkuForVariant(v),{v,m,p}]}).filter(([sku,x])=>x.p&&x.m));
-  if(!scanIndex.size)throw new Error('No se encontraron variantes activas para escanear.');
-  const addScanned=value=>{const normalized=normalizeSaleScannedCode(value);const found=scanIndex.get(normalized);if(!found){$("saleCameraStatus").textContent='Leí '+normalized+', pero no coincide con ningún SKU de las variantes cargadas.';return;}const {v,m,p}=found,stock=Number(v.stock)||0;if(stock<1){$("saleCameraStatus").textContent=p.name+' · '+(m.name||'')+' sin stock.';return;}const existing=saleCart.find(x=>String(x.variant_id)===String(v.id));if(existing){if(existing.qty+1>stock){$("saleCameraStatus").textContent='Stock insuficiente para '+p.name+' · '+v.size;return;}existing.qty++;}else saleCart.push({variant_id:v.id,product_id:p.id,product_name:p.name,model_id:m.id,model_name:m.name||'Modelo',size:v.size,color:v.color||'',qty:1,price:Number(v.price??p.price)||0,stock});renderSaleCartLocal();$("saleCameraStatus").textContent='✓ '+p.name+' · '+(m.name||'')+' · '+(v.size||'Única')+' · '+(v.color||'')+' agregado al carrito.';};
-  const onDecoded=text=>{const value=normalizeSaleScannedCode(text),now=Date.now();if(value&&(value!==saleCameraLast||now-saleCameraLastAt>1800)){saleCameraLast=value;saleCameraLastAt=now;addScanned(value);}};
-  const ZX=await loadENOCZXing();const hints=new Map();if(ZX.DecodeHintType&&ZX.BarcodeFormat?.CODE_128)hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS,[ZX.BarcodeFormat.CODE_128]);const reader=new ZX.BrowserMultiFormatReader(hints,250);
-  saleZXingControls=await reader.decodeFromVideoDevice(undefined,video,(result,error,controls)=>{if(result)onDecoded(result.getText());});
-  $("saleCameraStatus").textContent='Cámara trasera activa. Centra el código de barras completo; al reconocerlo se agregará al carrito.';
- }catch(e){stopSaleCamera();$("saleCameraScanner").hidden=false;$("saleCameraStatus").textContent=e.message||String(e);}};
+ // El SKU es el UUID de la variante escrito en decimal (39 dígitos). Se invierte para consultar solo esa variante.
+ const saleSkuToVariantId=code=>{if(!/^\d{39}$/.test(code))return null;let h;try{h=BigInt(code).toString(16)}catch(e){return null}if(h.length>32)return null;h=h.padStart(32,'0');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
+ const saleStatus=(msg,kind)=>{const el=$("saleCameraStatus");if(el)el.textContent=msg;if(salePanelEl&&kind){salePanelEl.classList.remove("ok","err");salePanelEl.classList.add(kind==="ok"?"ok":"err");clearTimeout(salePanelEl._t);salePanelEl._t=setTimeout(()=>salePanelEl.classList.remove("ok","err"),1000);}};
+ const saleBeep=ok=>{try{navigator.vibrate&&navigator.vibrate(ok?30:[60,40,60])}catch(e){}try{if(!saleAudio)return;const o=saleAudio.createOscillator(),g=saleAudio.createGain();o.type="sine";o.frequency.value=ok?1175:330;g.gain.value=.07;o.connect(g);g.connect(saleAudio.destination);o.start();o.stop(saleAudio.currentTime+(ok?.09:.22));}catch(e){}};
+ const saleCameraErrorText=e=>{const n=(e&&e.name)||"";if(n==="NotAllowedError"||n==="SecurityError"||n==="PermissionDeniedError")return"La cámara está bloqueada. En el iPhone revisa Ajustes › Safari › Cámara, permite el acceso y vuelve a tocar «Escanear».";if(n==="NotFoundError"||n==="DevicesNotFoundError")return"No se encontró ninguna cámara en este dispositivo.";if(n==="NotReadableError"||n==="TrackStartError")return"La cámara está ocupada por otra app. Ciérrala y vuelve a intentar.";return(e&&e.message)||String(e);};
+ function onSaleScanVis(){if(document.hidden&&saleScanActive)stopSaleCamera("La cámara se pausó al salir de la app. Toca «Escanear» para reanudar.");}
+ function onSaleScanHide(){if(saleScanActive)stopSaleCamera("La cámara se pausó al salir de la app. Toca «Escanear» para reanudar.");}
+ function stopSaleCamera(msg){
+  saleScanActive=false;saleScanStarting=false;clearTimeout(saleHintTimer);
+  try{saleScanCtl&&saleScanCtl.stop()}catch(e){}saleScanCtl=null;
+  if(saleScanStream){saleScanStream.getTracks().forEach(t=>{try{t.stop()}catch(e){}});saleScanStream=null;}
+  if(saleVideoEl){try{saleVideoEl.pause()}catch(e){}saleVideoEl.srcObject=null;}
+  document.removeEventListener("visibilitychange",onSaleScanVis);window.removeEventListener("pagehide",onSaleScanHide);
+  try{saleAudio&&saleAudio.close&&saleAudio.close()}catch(e){}saleAudio=null;
+  if(salePanelEl){if(typeof msg==="string"&&msg){salePanelEl.hidden=false;saleStatus(msg,"err");}else salePanelEl.hidden=true;}
+ }
+ window.__enocSaleScanStop=()=>stopSaleCamera();
+ async function saleOpenCamera(){
+  const tries=[{width:{ideal:3840},height:{ideal:2160},frameRate:{ideal:30,max:30}},{width:{ideal:1920},height:{ideal:1080}},{}];let last=null;
+  for(const extra of tries){
+   try{return await navigator.mediaDevices.getUserMedia({audio:false,video:Object.assign({facingMode:{ideal:"environment"}},extra)});}
+   catch(e){last=e;const n=(e&&e.name)||"";if(n==="NotAllowedError"||n==="SecurityError"||n==="PermissionDeniedError"||n==="NotFoundError")throw e;}
+  }
+  throw last;
+ }
+ async function saleScanModel(modelId){const k=String(modelId);if(saleModelCache.has(k))return saleModelCache.get(k);const r=await db.from("product_models").select("id,product_id,name,active").eq("id",modelId).maybeSingle();if(r.error)throw r.error;if(r.data&&r.data.active!==false)saleModelCache.set(k,r.data);return r.data||null;}
+ async function handleSaleScan(code){
+  saleScanBusy=true;
+  try{
+   const id=saleSkuToVariantId(code);
+   if(!id){saleStatus("Leí «"+code.slice(0,24)+"», pero no es un código de variante ENOC.","err");saleBeep(false);return;}
+   saleStatus("Código leído. Verificando stock…");
+   const vr=await db.from("product_model_variants").select("id,model_id,size,color,stock,price,active").eq("id",id).maybeSingle();
+   if(vr.error)throw vr.error;
+   const v=vr.data;
+   if(!v||v.active===false){saleStatus("Código leído, pero esa variante no existe o está inactiva.","err");saleBeep(false);return;}
+   const m=await saleScanModel(v.model_id);
+   if(!m||m.active===false){saleStatus("Código leído, pero el modelo de esa variante no existe o está inactivo.","err");saleBeep(false);return;}
+   let p=saleProducts.find(x=>String(x.id)===String(m.product_id));
+   if(!p){const pr=await db.from("products").select("id,sku,name,price,active").eq("id",m.product_id).maybeSingle();if(pr.error)throw pr.error;if(pr.data&&pr.data.active!==false)p=pr.data;}
+   if(!p){saleStatus("Código leído, pero el producto está inactivo o no existe.","err");saleBeep(false);return;}
+   const label=p.name+" · "+(m.name||"Modelo")+" · "+(v.size||"Única")+(v.color?" · "+v.color:"");
+   const stock=Math.max(0,Number(v.stock)||0),existing=saleCart.find(x=>String(x.variant_id)===String(v.id)),inCart=existing?existing.qty:0;
+   if(stock<1){saleStatus("✕ Sin stock: "+label+".","err");saleBeep(false);return;}
+   if(inCart+1>stock){if(existing)existing.stock=stock;saleStatus("✕ Stock insuficiente: "+label+". En el carrito: "+inCart+" · disponibles: "+stock+".","err");saleBeep(false);return;}
+   if(existing){existing.qty++;existing.stock=stock;}
+   else saleCart.push({variant_id:v.id,product_id:p.id,product_name:p.name,model_id:m.id,model_name:m.name||"Modelo",size:v.size,color:v.color||"",qty:1,price:Number(v.price??p.price)||0,stock});
+   renderSaleCartLocal();
+   saleStatus("✓ "+label+" agregado · "+(inCart+1)+" en el carrito · stock "+stock+".","ok");saleBeep(true);
+  }catch(e){saleScanLast="";saleStatus("No se pudo verificar el stock: "+((e&&e.message)||e)+". No se agregó nada.","err");saleBeep(false);}
+  finally{saleScanBusy=false;}
+ }
+ function onSaleCode(text){
+  const code=normalizeSaleScannedCode(text);if(!code)return;saleScanGotRead=true;
+  const now=Date.now();
+  if(code===saleScanLast&&now-saleScanSeenAt<2000){saleScanSeenAt=now;return;}   // la misma etiqueta a la vista no se suma otra vez
+  if(saleScanBusy)return;
+  saleScanLast=code;saleScanSeenAt=now;handleSaleScan(code);
+ }
+ $("saleCameraStop").onclick=()=>stopSaleCamera();
+ $("saleCameraScanBtn").onclick=async()=>{
+  if(saleScanStarting)return;
+  stopSaleCamera();saleScanStarting=true;saleScanLast="";saleScanGotRead=false;saleModelCache.clear();
+  salePanelEl.hidden=false;saleStatus("Solicitando la cámara…");
+  try{
+   if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error("Este navegador no permite usar la cámara aquí. Abre ENOC desde la dirección HTTPS instalada en la pantalla de inicio.");
+   try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){saleAudio=new AC();saleAudio.resume&&saleAudio.resume();}}catch(e){saleAudio=null;}
+   const stream=await saleOpenCamera();
+   if(!saleScanStarting){stream.getTracks().forEach(t=>t.stop());return;}      // se cerró mientras iOS pedía permiso
+   saleScanStream=stream;
+   const track=stream.getVideoTracks()[0];
+   track.addEventListener("ended",()=>{if(saleScanActive)stopSaleCamera("La cámara se detuvo. Toca «Escanear» para reanudar.");});
+   try{const caps=(track.getCapabilities&&track.getCapabilities())||{};if(caps.focusMode&&caps.focusMode.indexOf("continuous")>=0)await track.applyConstraints({advanced:[{focusMode:"continuous"}]});}catch(e){}
+   saleVideoEl.muted=true;saleVideoEl.playsInline=true;saleVideoEl.setAttribute("playsinline","");saleVideoEl.setAttribute("webkit-playsinline","");saleVideoEl.srcObject=stream;
+   try{await saleVideoEl.play();}catch(e){if(e&&e.name==="NotAllowedError"){saleStatus("Toca el video para activar la cámara.");saleVideoEl.addEventListener("click",()=>{saleVideoEl.play().catch(()=>{})},{once:true});}else throw e;}
+   saleScanActive=true;
+   document.addEventListener("visibilitychange",onSaleScanVis);window.addEventListener("pagehide",onSaleScanHide);
+   saleScanCtl=enocSaleScanLoop(saleVideoEl,onSaleCode,()=>saleScanActive&&saleVideoEl.isConnected,()=>stopSaleCamera(),(w,h)=>{if(saleScanActive&&!saleScanGotRead)saleStatus("Cámara activa ("+w+"×"+h+"). Llena el recuadro con el código (≈15–25 cm) y mantén firme el teléfono.");});
+   saleHintTimer=setTimeout(()=>{if(saleScanActive&&!saleScanGotRead)saleStatus("Aún sin lectura: mejora la luz, evita reflejos, prueba entre 15 y 25 cm o gira el teléfono 90°.");},9000);
+  }catch(e){stopSaleCamera(saleCameraErrorText(e));}
+  finally{saleScanStarting=false;}
+ };
 
  $("saleModel").onchange=loadSaleVariantsLocal;$("saleVariant").onchange=updateSaleSummaryLocal;$("saleQty").oninput=updateSaleSummaryLocal;
  $("saleClosePicker").onclick=closeSalePickerLocal;$("saleAdd").onclick=addSaleCartLocal;$("saleSubmit").onclick=submitSaleLocal;
