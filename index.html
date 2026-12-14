@@ -1595,14 +1595,7 @@ html,body{width:100%;max-width:100%;overflow-x:hidden!important}
 <main id="inicio">
 <section class="hero"><div class="hero-copy"><div class="eyebrow" id="enocHeroTop">ENOC · Nueva colección</div><h1 id="enocHeroTitle">Viste tu identidad.</h1><p id="enocHeroDescription">Explora el catálogo, selecciona talla y color y arma tu pedido desde el teléfono o la computadora.</p><button onclick="resetCatalogHome();document.querySelector('#productos').scrollIntoView({behavior:'smooth'})">Ver productos</button></div><div class="hero-photo"><div id="heroCarousel" class="hero-carousel" aria-label="Banners promocionales"><div id="heroSlides"></div><div id="heroSwipe" class="hero-swipe" aria-hidden="true"></div></div><button type="button" id="heroPrevBtn" class="hero-arrow prev" aria-label="Banner anterior">‹</button><button type="button" id="heroNextBtn" class="hero-arrow next" aria-label="Banner siguiente">›</button><div id="heroDots" class="hero-dots" aria-label="Seleccionar banner"></div></div></section>
 <section class="section" id="categorias"><div class="section-head"><div><h2>Categorías</h2><div class="muted">Encuentra lo que buscas</div></div></div><div id="categories" class="categories" aria-live="polite"><div class="catalog-skeleton category-skeleton"></div><div class="catalog-skeleton category-skeleton"></div></div></section>
-<section class="section" id="productos"><div class="section-head products-section-head"><div><h2><span>Productos</span> <em>destacados</em></h2><div class="enoc-rate-strip"><span>USD · BCV:</span> <b id="bcvStatus">Consultando BCV…</b></div></div><button type="button" class="view-all-products" onclick="resetCatalogHome();document.getElementById('productos')?.scrollIntoView({behavior:'smooth',block:'start'})">Ver todos <span aria-hidden="true">→</span></button></div><div class="desktop-quick-filters" id="desktopQuickFilters">
-<button type="button" class="quick-filter active" onclick="resetCatalogHome();document.getElementById('productos')?.scrollIntoView({behavior:'smooth'})">Todos</button>
-<button type="button" class="quick-filter" onclick="filterCategory('Camisetas')">Camisetas</button>
-<button type="button" class="quick-filter" onclick="filterCategory('Bermudas')">Bermudas</button>
-<button type="button" class="quick-filter" onclick="filterCategory('Hoodies')">Hoodies</button>
-<button type="button" class="quick-filter" onclick="filterCategory('Accesorios')">Accesorios</button>
-<button type="button" class="quick-filter" onclick="filterCategory('Conjuntos')">Conjuntos</button>
-</div><div id="products" class="products" aria-live="polite"><div class="catalog-skeleton product-skeleton"></div><div class="catalog-skeleton product-skeleton"></div><div class="catalog-skeleton product-skeleton"></div><div class="catalog-skeleton product-skeleton"></div></div></section>
+<section class="section" id="productos"><div class="section-head products-section-head"><div><h2><span>Todos los</span> <em>productos</em></h2><div class="enoc-rate-strip"><span>USD · BCV:</span> <b id="bcvStatus">Consultando BCV…</b></div></div></div><div id="products" class="products" aria-live="polite"><div class="catalog-skeleton product-skeleton"></div><div class="catalog-skeleton product-skeleton"></div><div class="catalog-skeleton product-skeleton"></div><div class="catalog-skeleton product-skeleton"></div></div></section>
 </main>
 
 <div id="cartPanel" class="panel"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h3 style="margin:0">Tu carrito</h3><button type="button" aria-label="Cerrar carrito" onclick="closeCart()" style="border:0;background:#f0f2f6;border-radius:10px;width:36px;height:36px;font-size:22px;line-height:1">×</button></div><div id="cartItems"></div><div style="display:flex;justify-content:space-between;font-weight:900;margin-top:12px"><span>Total</span><span id="total">$0</span></div><button class="primary" style="margin-top:14px" onclick="checkout()">Continuar pedido</button></div>
@@ -2086,7 +2079,7 @@ function renderCategories(categories){
 
    if(!st.cover){
      const urls=Array.isArray(p.image_urls)?p.image_urls.filter(Boolean):[];
-     st.cover=urls[0]||p.image_url||"";
+     st.cover=p.image_url||urls[0]||"";
    }
 
    /* Si el producto no tiene imagen principal, intentar con una imagen de modelo. */
@@ -2134,8 +2127,9 @@ function render(list=products){
  }
  grid.innerHTML=list.map(p=>{
   const index=products.indexOf(p);
-  const gallery=(Array.isArray(p.image_urls)?p.image_urls:[]).filter(Boolean);
-  const image=gallery[0]||p.image_url||"";
+  // La tarjeta del catálogo muestra solo la portada independiente del producto.
+  const gallery=[];
+  const image=p.image_url||(Array.isArray(p.image_urls)?p.image_urls[0]:"")||"";
   const isNew=p.createdAt && (Date.now()-new Date(p.createdAt).getTime()) < 30*24*60*60*1000 && (Date.now()-new Date(p.createdAt).getTime()) >= 0;
   const galleryDots=gallery.length>1?`<div class="product-gallery-dots" aria-label="Fotografías del producto">${gallery.slice(0,6).map((_,i)=>`<button type="button" class="${i===0?'active':''}" aria-label="Ver fotografía ${i+1}" onclick="setProductCardImage(this,${index},${i},event)"></button>`).join("")}</div>`:"";
   return `
@@ -2281,7 +2275,7 @@ function renderSelectedModel(){
    ? `<button type="button" class="model-nav-arrow model-nav-prev" aria-label="Modelo anterior" onclick="selectProductModel(${selectedModelIndex-1})">‹</button>` : '';
  const modelNext=(modelsForSwipe.length>1 && selectedModelIndex<modelsForSwipe.length-1)
    ? `<button type="button" class="model-nav-arrow model-nav-next" aria-label="Modelo siguiente" onclick="selectProductModel(${selectedModelIndex+1})">›</button>` : '';
- box.innerHTML=`<div class="detail-gallery-main" id="productImageCarousel"><div class="detail-gallery-track">${slides}</div>${controls}${dots}${modelPrev}${modelNext}<div class="gallery-swipe-hint">Desliza ← → para cambiar de modelo</div></div>`;
+ box.innerHTML=`<div class="detail-gallery-main" id="productImageCarousel"><div class="detail-gallery-track">${slides}</div>${controls}${dots}${modelPrev}${modelNext}<div class="gallery-swipe-hint">${safeImgs.length>1?"Desliza para ver las fotografías":"Desliza para cambiar de modelo"}</div></div>`;
  const carousel=document.getElementById("productImageCarousel");
  if(carousel){
    carousel.addEventListener('scroll',()=>syncProductImageIndicator(),{passive:true});
@@ -2292,7 +2286,9 @@ function renderSelectedModel(){
      const dx=clientX-sx, dy=clientY-sy;
      if(Math.abs(dx)<55 || Math.abs(dx)<Math.abs(dy)*1.2)return;
      const models=selectedProduct?.models||[];
-     if(models.length<2)return;
+     const currentImages=(models[selectedModelIndex]?.image_urls||[]).filter(Boolean);
+     // Si el modelo tiene delantera y trasera, el gesto pertenece a la galería de fotos, no al selector de modelos.
+     if(currentImages.length>1 || models.length<2)return;
      const next=dx<0 ? selectedModelIndex+1 : selectedModelIndex-1;
      if(next<0 || next>=models.length)return;
      selectProductModel(next);
