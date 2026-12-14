@@ -66,6 +66,12 @@ h3{font-size:17px;margin:26px 0 12px}
 .banner.err{background:#FEECEC;color:#8E1F1F}
 .bnav{display:none}
 .sk{background:linear-gradient(90deg,#E8EDF7,#F3F6FC,#E8EDF7);border-radius:6px;height:26px;width:90px}
+/* Agrupación cronológica de fotos por modelo */
+.photo-group-card{border:1px solid var(--line);border-radius:13px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0;background:#fff}
+.photo-group-card img{width:100%;height:118px;object-fit:contain;background:#f4f6fb;border-radius:9px}
+.photo-group-card b{font-size:11px;overflow-wrap:anywhere}
+.photo-group-card select{width:100%;min-width:0;border:1px solid #d9e2f2;border-radius:9px;padding:9px;background:#fff;font:inherit;font-size:12px;color:var(--ink)}
+.photo-group-hint{font-size:10px;color:var(--mute);line-height:1.35}
 /* ENOC product editor: layout inspirado fielmente en el mockup aprobado */
 .product-modal-backdrop{position:fixed;inset:0;background:rgba(8,20,45,.42);backdrop-filter:blur(3px);z-index:80;display:flex;justify-content:center;align-items:center;padding:22px}
 .product-modal{width:min(1320px,100%);max-height:calc(100dvh - 44px);background:#fff;border:1px solid #e1e8f5;border-radius:18px;box-shadow:0 24px 80px rgba(9,28,68,.25);display:flex;flex-direction:column;overflow:hidden}
@@ -1275,10 +1281,10 @@ async function editProductForm(p=null){
     <section id="productGeneralSection"><h4 class="product-section-title">Información general</h4><p class="product-section-sub">Datos principales del producto</p>
      <div class="product-fields"><label>Nombre del producto *<input name="name" required value="${esc(p?.name||"")}" placeholder="Ej. ENOC Bermuda clásica"></label><label>SKU *<input name="sku" required value="${esc(p?.sku||"")}" placeholder="Código único del producto"></label>
      <label>Precio base (USD) *<input name="price" type="number" min="0" step=".01" required value="${esc(p?.price??"")}" placeholder="0.00"></label><label>Categoría<select name="category_id"><option value="">Sin categoría</option>${cats.map(c=>`<option value="${esc(c.id)}" ${p?.category_id===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></label>
-     <label class="product-full">Descripción<textarea name="description" maxlength="2000" placeholder="Describe el producto">${esc(p?.description||"")}</textarea></label><label class="product-full">URL de imagen de portada (opcional)<input name="image_url" value="${esc(p?.image_url||"")}" placeholder="https://..."></label><label class="product-full">Subir imagen de portada<input id="productCoverFile" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"><small style="font-weight:400;color:var(--mute)">Esta imagen aparece en la tarjeta del catálogo. No crea modelos ni inventario.</small><span id="productCoverMsg" style="font-size:12px;color:var(--mute)">${p?.image_url?"Portada actual configurada.":"Sin portada: se usará la primera foto del modelo."}</span></label></div>
+     <label class="product-full">Descripción<textarea name="description" maxlength="2000" placeholder="Describe el producto">${esc(p?.description||"")}</textarea></label><label class="product-full">URL de imagen principal (opcional)<input name="image_url" value="${esc(p?.image_url||"")}" placeholder="https://..."></label></div>
     </section>
-    <section id="productModelsSection" style="border-top:1px solid var(--line);padding-top:20px;margin-top:22px"><div class="model-upload-row"><div><h4 class="product-section-title">Modelos e imágenes</h4><p class="product-section-sub" style="margin:5px 0 0">Cada modelo puede tener varias fotos (delantera y trasera). Las tallas y el stock pertenecen al modelo completo.</p></div></div>
-     ${p?`<div class="model-upload-panel"><div class="model-upload-row"><div><strong>Agregar un modelo con su galería</strong><p>La delantera y la trasera se guardan juntas. El stock pertenece al modelo, no a cada foto.</p></div></div><div class="product-fields" style="margin-top:14px"><label class="product-full">Nombre del modelo<input id="newModelName" placeholder="Ej. Camiseta blanca estampada"></label><label>Foto delantera<input id="modelFrontFile" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"></label><label>Foto trasera<input id="modelBackFile" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"></label></div><button class="btn" id="createModelsBtn" type="button" style="margin-top:12px">＋ Guardar modelo y fotografías</button><p id="modelManageMsg" role="status" style="font-size:12px;color:var(--mute);margin-top:9px">Puedes cargar solo una vista o ambas. Las fotos no requieren stock propio.</p></div><div id="modelManageList"><div class="product-editor-note">Cargando modelos guardados…</div></div>`:`<div class="model-upload-panel"><div class="model-upload-row"><div><strong>Fotos del primer modelo</strong><p>Sube la parte delantera y trasera. Ambas quedarán relacionadas en un solo modelo.</p></div><span class="pill">Sin stock por foto</span></div><div class="product-fields" style="margin-top:14px"><label class="product-full">Nombre del modelo<input id="newProductModelName" placeholder="Ej. Camiseta blanca estampada"></label><label>Foto delantera<input id="newProductFrontFile" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"></label><label>Foto trasera<input id="newProductBackFile" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"></label></div><div id="newProductPhotoPreview" class="model-cards" style="margin-top:12px"></div><p id="newProductPhotoMsg" style="font-size:12px;color:var(--mute);margin-top:8px">Puedes cargar una o ambas vistas. Después podrás agregar otros modelos al editar el producto.</p></div>`}
+    <section id="productModelsSection" style="border-top:1px solid var(--line);padding-top:20px;margin-top:22px"><div class="model-upload-row"><div><h4 class="product-section-title">Modelos e imágenes</h4><p class="product-section-sub" style="margin:5px 0 0">Las fotos se ordenan por nombre. Cada una inicia un modelo; puedes vincular una foto trasera al modelo delantero.</p></div></div>
+     ${p?`<div class="model-upload-panel"><div class="model-upload-row"><div><strong>Agrega imágenes de tus modelos</strong><p>JPG, JPEG, PNG o WebP · hasta 10 MB por imagen</p></div><button class="btn ghost" id="syncProductImagesBtn" type="button">↻ Sincronizar imágenes con modelos</button><button class="btn" id="createModelsBtn" type="button">＋ Agregar imágenes</button></div><input class="model-upload-input" id="modelImageFiles" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple aria-label="Seleccionar imágenes de modelos"><div id="modelPhotoPreview" class="model-cards" style="margin-top:12px"></div><p id="modelManageMsg" role="status" style="font-size:12px;color:var(--mute);margin-top:9px">Selecciona fotos. Revisa el orden y elige a qué modelo pertenece cada una.</p></div><div id="modelManageList"><div class="product-editor-note">Cargando modelos guardados…</div></div>`:`<div class="model-upload-panel"><div class="model-upload-row"><div><strong>Fotos y modelos del producto</strong><p>Selecciona las fotos ahora. Cada foto inicia un modelo y puedes agrupar las traseras con su foto delantera.</p></div><span class="pill">Fotos antes de guardar</span></div><input class="model-upload-input" id="newProductModelFiles" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple><div id="newProductPhotoPreview" class="model-cards" style="margin-top:12px"></div><p id="newProductPhotoMsg" style="font-size:12px;color:var(--mute);margin-top:8px">Puedes elegir varias imágenes a la vez.</p></div>`}
     </section>
     <section id="productPreviewSection" style="border-top:1px solid var(--line);padding-top:20px;margin-top:22px"><h4 class="product-section-title">Vista previa</h4><p class="product-section-sub">Vista rápida con los datos que has introducido</p><div style="display:flex;gap:16px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:14px"><div id="productPreviewImage" style="width:88px;height:100px;border-radius:9px;background:#f4f6fb;display:grid;place-items:center;overflow:hidden;flex:none;color:var(--mute)">Imagen</div><div style="min-width:0"><strong id="productPreviewName">${esc(p?.name||"Nombre del producto")}</strong><p id="productPreviewDescription" style="font-size:13px;color:var(--mute);margin-top:5px">${esc(p?.description||"Descripción del producto")}</p><b id="productPreviewPrice" style="display:block;margin-top:8px">${money(p?.price||0)}</b></div></div></section>
     <section id="productStatusSection" style="border-top:1px solid var(--line);padding-top:20px;margin-top:22px"><h4 class="product-section-title">Estado y publicación</h4><p class="product-section-sub">Controla si el producto está disponible en el catálogo</p><label style="display:flex;align-items:center;gap:10px;font-size:14px"><input type="checkbox" id="productActiveToggle" ${p?.active===false?"":"checked"} style="width:18px;height:18px"> Producto activo</label><p style="font-size:12px;color:var(--mute);margin-top:8px">El estado se guarda junto con la información del producto.</p></section>
@@ -1288,9 +1294,7 @@ async function editProductForm(p=null){
    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h4 id="inlineModelTitle" class="product-section-title">Editar modelo</h4><button type="button" class="btn ghost" id="inlineModelCancel">Cerrar</button></div>
    <div class="product-fields" style="margin-top:12px">
     <label>Nombre del modelo<input id="inlineModelName" placeholder="Modelo 1"></label>
-    <label>URL foto delantera<input id="inlineModelImage" placeholder="https://..."></label>
-     <label>URL foto trasera<input id="inlineModelBackImage" placeholder="https://..."></label>
-     <label class="product-full">Subir/reemplazar fotos<input id="inlineModelPhotoFiles" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple><small style="font-weight:400;color:var(--mute)">Máximo dos archivos, en orden: delantera y trasera. Si no eliges archivos, se conservan las URLs.</small></label>
+    <label>URL de imagen del modelo<input id="inlineModelImage" placeholder="https://..."></label>
     <label>Tallas (separadas por coma)<input id="inlineModelSizes" value="30, 32, 34, 36, 38, 40"></label>
     <label>Colores (separados por coma)<input id="inlineModelColors" value="Único"></label>
    </div>
@@ -1305,41 +1309,85 @@ async function editProductForm(p=null){
  backdrop.addEventListener("click",ev=>{if(ev.target===backdrop)closeProduct()});
  document.querySelectorAll("[data-product-section]").forEach(b=>b.onclick=()=>{const ids={general:"productGeneralSection",models:"productModelsSection",preview:"productPreviewSection",status:"productStatusSection"};document.querySelectorAll("[data-product-section]").forEach(x=>x.classList.toggle("active",x===b));document.getElementById(ids[b.dataset.productSection])?.scrollIntoView({behavior:"smooth",block:"start"})});
  const updatePreview=()=>{const val=n=>f.elements[n]?.value||"";$("productPreviewName").textContent=val("name")||"Nombre del producto";$("productPreviewDescription").textContent=val("description")||"Descripción del producto";$("productPreviewPrice").textContent=money(Number(val("price"))||0);const url=val("image_url");$("productPreviewImage").innerHTML=url?`<img src="${esc(url)}" alt="Vista previa" style="width:100%;height:100%;object-fit:contain">`:"Imagen"};f.addEventListener("input",updatePreview);f.elements.image_url.addEventListener("change",updatePreview);
- const coverInput=$("productCoverFile");if(coverInput)coverInput.onchange=()=>{const file=coverInput.files?.[0];if(!file)return;const local=URL.createObjectURL(file);$("productPreviewImage").innerHTML=`<img src="${local}" alt="Vista previa de portada" style="width:100%;height:100%;object-fit:contain">`;$("productCoverMsg").textContent="Nueva portada seleccionada; se subirá al guardar.";};
  document.addEventListener("keydown",function escProduct(ev){if(ev.key==="Escape"&&document.getElementById("productModalBackdrop")){closeProduct();document.removeEventListener("keydown",escProduct)}});
- const previewNewModel=()=>{const chosen=[["newProductFrontFile","Delantera"],["newProductBackFile","Trasera"]].map(([id,label])=>({file:$(id)?.files?.[0],label})).filter(x=>x.file);$("newProductPhotoPreview").innerHTML=chosen.map(x=>`<div class="model-card"><div class="model-photo"><img src="${URL.createObjectURL(x.file)}" alt="${x.label}"></div><b>${x.label}</b><small>${esc(x.file.name)}</small></div>`).join("");};["newProductFrontFile","newProductBackFile"].forEach(id=>$(id)?.addEventListener("change",previewNewModel));
- f.onsubmit=async ev=>{
-  ev.preventDefault();const btn=$("saveProductBtn"),msg=$("productSaveMsg");
-  if(!p&&productCreatedId){msg.textContent="El producto ya fue creado. No vuelvas a guardarlo para evitar duplicados.";return}
-  const d=Object.fromEntries(new FormData(f));d.name=d.name.trim();d.sku=d.sku.trim();d.price=Number(d.price);d.category_id=d.category_id||null;d.active=$("productActiveToggle")?.checked??(p?.active??true);delete d.modelImageFiles;
-  if(!d.name||!d.sku||!Number.isFinite(d.price)||d.price<0){msg.textContent="Revisa nombre, SKU y precio.";return}
-  const dup=await db.from("products").select("id,sku").ilike("sku",d.sku);if(dup.error){msg.textContent="No se pudo confirmar si el SKU está disponible. El producto NO se ha guardado. "+(dup.error.message||"Error de conexión");return}if((dup.data||[]).some(x=>x.id!==p?.id)){msg.textContent="Ese SKU ya está asignado a otro producto.";f.elements.sku.focus();return}
-  const coverFile=coverInput?.files?.[0]||null,frontFile=$("newProductFrontFile")?.files?.[0]||null,backFile=$("newProductBackFile")?.files?.[0]||null;
-  btn.disabled=true;msg.textContent="Guardando producto…";
-  try{
-   const res=p?await db.from("products").update(d).eq("id",p.id).select("id").single():await db.from("products").insert(d).select("id").single();if(res.error)throw res.error;
-   const productId=p?.id||res.data.id;if(!p)productCreatedId=productId;
-   if(coverFile){validateImageUploadFile(coverFile);msg.textContent="Subiendo imagen de portada…";const optimized=await compressImageBeforeUpload(coverFile);const safe=optimized.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9._-]/g,"-");const url=await uploadImageToR2(`products/${productId}/cover/${Date.now()}-${safe}`,optimized);const saved=await db.from("products").update({image_url:url}).eq("id",productId);if(saved.error)throw saved.error;d.image_url=url;}
-   if(!p&&(frontFile||backFile)){
-    const urls=[];for(const [file,label] of [[frontFile,"delantera"],[backFile,"trasera"]]){if(!file)continue;validateImageUploadFile(file);msg.textContent=`Subiendo foto ${label}…`;const optimized=await compressImageBeforeUpload(file);const safe=optimized.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9._-]/g,"-");urls.push(await uploadImageToR2(`models/${productId}/${Date.now()}-${Math.random().toString(36).slice(2,8)}-${safe}`,optimized));}
-    const modelName=$("newProductModelName")?.value.trim()||"Modelo 01";const ins=await db.from("product_models").insert({product_id:productId,name:modelName,image_urls:urls,active:true});if(ins.error)throw ins.error;
-    if(!d.image_url&&!coverFile&&urls[0]){try{await window.ensureProductPrimaryImage(productId,urls[0]);}catch(e){console.warn("No se pudo establecer portada automática:",e)}}
-   }
-   msg.textContent="Producto y fotografías guardados correctamente.";await moduleProducts();closeProduct();
-  }catch(e){msg.textContent="No se pudo completar el guardado: "+(e.message||e);showModuleError(e)}finally{btn.disabled=false}
+ const newPhotoInput=$("newProductModelFiles");
+ let newPhotoBatch=[];
+ let savedPhotoModels=[];
+ const sortPhotoFiles=files=>Array.from(files||[]).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:"base"}));
+ const buildPhotoBatch=(files,container,msg)=>{
+   (container._photoUrls||[]).forEach(url=>URL.revokeObjectURL(url));
+   const sorted=sortPhotoFiles(files);
+   container._photoUrls=sorted.map(file=>URL.createObjectURL(file));
+   const batch=sorted.map((file,index)=>({file,index,group:"new:"+String(index+1),preview:container._photoUrls[index]}));
+   const newGroups=batch.map((item,i)=>({value:"new:"+String(i+1),label:"Crear Modelo "+String(i+1).padStart(2,"0")}));
+   const savedOptions=savedPhotoModels.map(model=>({value:"existing:"+model.id,label:"Vincular a "+(model.name||"Modelo existente")}));
+   container.innerHTML=batch.map((item,i)=>`<article class="photo-group-card"><img src="${item.preview}" alt="${esc(item.file.name)}"><b>${esc(item.file.name)}</b><small class="photo-group-hint">Orden por nombre · Foto ${i+1} de ${batch.length}</small><label style="font-size:11px;font-weight:700;color:#31415f">Asignar fotografía<select data-photo-group="${i}">${newGroups.map(option=>`<option value="${option.value}" ${option.value===item.group?"selected":""}>${esc(option.label)}</option>`).join("")}${savedOptions.map(option=>`<option value="${option.value}">${esc(option.label)}</option>`).join("")}</select></label></article>`).join("");
+   container.querySelectorAll("[data-photo-group]").forEach(select=>select.onchange=()=>{batch[Number(select.dataset.photoGroup)].group=select.value;});
+   msg.textContent=sorted.length?`${sorted.length} foto(s) ordenadas por nombre. Las que tengan la misma asignación quedarán dentro del mismo modelo.`:"Selecciona fotografías para comenzar.";
+   return batch;
  };
- if(p){await loadProductModels(p.id)}
- async function loadProductModels(productId){
-  const box=$("modelManageList");if(!box)return;
-  try{const {data,error}=await db.from("product_models").select("id,product_id,name,image_urls,active,created_at").eq("product_id",productId).order("created_at",{ascending:true});if(error)throw error;
-   box.innerHTML=(data||[]).length?`<div class="model-cards">${data.map((m,i)=>{let imgs=Array.isArray(m.image_urls)?m.image_urls:[];return `<article class="model-card"><span class="model-chip">${esc(m.name||("Modelo "+(i+1)))}</span><div class="model-photo" style="display:flex;gap:6px;padding:5px">${imgs.length?imgs.slice(0,2).map((url,j)=>`<img src="${esc(url)}" alt="${esc(m.name||"Modelo")} · ${j===0?"Delantera":"Trasera"}" style="width:${imgs.length>1?"50%":"100%"};height:100%;object-fit:contain">`).join(""):'<span style="font-size:12px;color:var(--mute)">Sin imagen</span>'}</div><small>${esc(imgs.length?imgs[0].split("/").pop():"Sin archivo de imagen")}</small><label>Nombre del modelo<input data-modelname="${m.id}" value="${esc(m.name||("Modelo "+(i+1)))}" required></label><small>${imgs.length?`${imgs.length} foto(s) · ${imgs.length>1?"Delantera y trasera":"Una vista"}`:"Sin fotografías"} · ${m.active===false?"Inactivo":"Activo"}</small><div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="btn" data-editinline-model="${m.id}">Editar modelo y stock</button><button type="button" class="btn ghost" data-savemodel="${m.id}">Guardar nombre</button><button type="button" class="btn ghost" data-modelactive="${m.id}" data-active="${m.active!==false}">${m.active===false?"Activar":"Desactivar"}</button><button type="button" class="btn ghost" data-deletemodel="${m.id}" style="color:#b42318">Eliminar</button></div></article>`}).join("")}</div>`:'<div class="product-editor-note">Todavía no hay modelos. Selecciona imágenes arriba y pulsa «Agregar imágenes».</div>';
-   box.querySelectorAll("[data-savemodel]").forEach(b=>b.onclick=async()=>{const id=b.dataset.savemodel,name=box.querySelector(`[data-modelname="${id}"]`).value.trim();if(!name){$("modelManageMsg").textContent="Escribe un nombre para el modelo.";return}b.disabled=true;const r=await db.from("product_models").update({name}).eq("id",id);b.disabled=false;if(r.error){$("modelManageMsg").textContent="Error: "+r.error.message;return}$("modelManageMsg").textContent="Nombre actualizado y sincronizado.";await loadProductModels(productId)});
-   box.querySelectorAll("[data-modelactive]").forEach(b=>b.onclick=async()=>{const active=b.dataset.active!=="true";const r=await db.from("product_models").update({active:!active}).eq("id",b.dataset.modelactive);if(r.error){showModuleError(r.error);return}await loadProductModels(productId)});
-   box.querySelectorAll("[data-deletemodel]").forEach(b=>b.onclick=async()=>{const m=(data||[]).find(x=>x.id===b.dataset.deletemodel);if(!m||!confirm(`¿Eliminar el modelo "${m.name}" y sus variantes?`))return;try{const vr=await db.from("product_model_variants").delete().eq("model_id",m.id);if(vr.error)throw vr.error;const mr=await db.from("product_models").delete().eq("id",m.id);if(mr.error)throw mr.error;await loadProductModels(productId)}catch(e){showModuleError(e)}});
-   box.querySelectorAll("[data-editinline-model]").forEach(b=>b.onclick=()=>openInlineModelEditor(b.dataset.editinlineModel,productId));
-  }catch(e){box.innerHTML="";$("modelManageMsg").textContent="No se pudieron cargar los modelos: "+(e.message||e)}
+ if(newPhotoInput){newPhotoInput.onchange=()=>{newPhotoBatch=buildPhotoBatch(newPhotoInput.files,$("newProductPhotoPreview"),$("newProductPhotoMsg"));};}
+ const uploadGroupedPhotos=async(productId,batch,statusEl,label)=>{
+   if(!batch.length)return;
+   const uploadedUrls=new Array(batch.length);
+   await processImageBatch(batch.map(x=>x.file),{statusEl,label,processFile:async(file,index,progress)=>{
+     validateImageUploadFile(file);progress?.setStage("Optimizando imagen a WebP…");
+     const uploadFile=await compressImageBeforeUpload(file);progress?.setStage("Subiendo imagen al almacenamiento…");
+     const safe=uploadFile.name.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-zA-Z0-9._-]/g,"-");
+     const path=`models/${productId}/${Date.now()}-${Math.random().toString(36).slice(2,8)}-${safe}`;
+     uploadedUrls[index]=await uploadImageToR2(path,uploadFile);
+     progress?.setStage("Imagen subida; esperando confirmación de agrupación…");
+   },onAllSuccess:async()=>{
+     const groups=new Map();
+     batch.forEach((item,index)=>{if(!groups.has(item.group))groups.set(item.group,[]);groups.get(item.group).push(uploadedUrls[index]);});
+     const nextModelNumber=(savedPhotoModels||[]).reduce((max,model)=>{const match=(model.name||"").match(/^Modelo\\s+(\\d+)$/i);return match?Math.max(max,Number(match[1])):max;},0)+1;
+     let firstImage=null;
+     for(const [key,urls] of groups){
+       if(key.startsWith("existing:")){
+         const modelId=key.slice(9);
+         const current=await db.from("product_models").select("image_urls").eq("id",modelId).eq("product_id",productId).single();
+         if(current.error)throw current.error;
+         const merged=[...(Array.isArray(current.data.image_urls)?current.data.image_urls:[]),...urls].filter(Boolean);
+         const update=await db.from("product_models").update({image_urls:merged,updated_at:new Date().toISOString()}).eq("id",modelId).eq("product_id",productId);
+         if(update.error)throw update.error;
+       }else{
+         const groupNumber=Number(key.split(":")[1])||1;
+         const insert=await db.from("product_models").insert({product_id:productId,name:`Modelo ${String(nextModelNumber+groupNumber-1).padStart(2,"0")}`,image_urls:urls.filter(Boolean),active:true});
+         if(insert.error)throw insert.error;
+       }
+       if(!firstImage&&urls.length)firstImage=urls[0];
+     }
+     if(firstImage&&typeof window.ensureProductPrimaryImage==="function"){
+       try{await window.ensureProductPrimaryImage(productId,firstImage);}catch(error){console.warn("[ENOC imagen] No se pudo actualizar la imagen principal:",error);}
+     }
+   }});
+ };
+ f.onsubmit=async ev=>{ev.preventDefault();const btn=$("saveProductBtn"),msg=$("productSaveMsg");if(!p&&productCreatedId){msg.textContent="El producto ya fue creado. Reintenta únicamente las imágenes fallidas desde el panel de resultados.";return}const d=Object.fromEntries(new FormData(f));d.name=d.name.trim();d.sku=d.sku.trim();d.price=Number(d.price);d.category_id=d.category_id||null;d.active=$("productActiveToggle")?.checked??(p?.active??true);delete d.modelImageFiles;
+ if(!d.name||!d.sku||!Number.isFinite(d.price)||d.price<0){msg.textContent="Revisa nombre, SKU y precio.";return}
+ const dup=await db.from("products").select("id,sku").ilike("sku",d.sku);if(dup.error){msg.textContent="No se pudo confirmar si el SKU está disponible. El producto NO se ha guardado. "+(dup.error.message||"Error de conexión");const retry=document.createElement("button");retry.type="button";retry.className="btn ghost";retry.style.marginLeft="8px";retry.textContent="Reintentar validación";retry.onclick=()=>{retry.disabled=true;retry.textContent="Reintentando…";msg.textContent="Comprobando nuevamente el SKU…";f.requestSubmit()};msg.append(retry);return}if((dup.data||[]).some(x=>x.id!==p?.id)){msg.textContent="Ese SKU ya está asignado a otro producto.";f.elements.sku.focus();return}
+ btn.disabled=true;msg.textContent="Guardando…";try{const res=p?await db.from("products").update(d).eq("id",p.id).select("id").single():await db.from("products").insert(d).select("id").single();if(res.error)throw res.error;
+ if(!p){const productId=res.data.id;productCreatedId=productId;const batch=newPhotoBatch.slice();if(batch.length){msg.textContent="Producto creado. Procesando y agrupando imágenes…";await uploadGroupedPhotos(productId,batch,$("newProductPhotoMsg"),"Fotos de modelos");msg.textContent="Producto guardado y fotografías agrupadas correctamente.";await moduleProducts();closeProduct();return}await moduleProducts();closeProduct();return}
+ msg.textContent="Cambios guardados correctamente.";await moduleProducts();
+ }catch(e){msg.textContent="No se pudo guardar: "+(e.message||e);showModuleError(e)}finally{btn.disabled=false}};
+ if(p){
+   const input=$("modelImageFiles"),preview=$("modelPhotoPreview"),msg=$("modelManageMsg");
+   const refreshSavedModels=async()=>{const r=await db.from("product_models").select("id,name,image_urls,active").eq("product_id",p.id).order("created_at",{ascending:true});if(r.error)throw r.error;savedPhotoModels=r.data||[];};
+   await refreshSavedModels();
+   if(input)input.onchange=()=>{newPhotoBatch=buildPhotoBatch(input.files,preview,msg);};
+   $("createModelsBtn").onclick=async()=>{
+     if(!newPhotoBatch.length){msg.textContent="Selecciona primero una o varias fotografías.";return}
+     const btn=$("createModelsBtn");btn.disabled=true;
+     try{
+       await uploadGroupedPhotos(p.id,newPhotoBatch,msg,"Fotos de modelos");
+       input.value="";newPhotoBatch=[];preview.innerHTML="";
+       msg.textContent="Imágenes subidas y vinculadas a sus modelos correctamente.";
+       await refreshSavedModels();await loadProductModels(p.id);
+     }catch(e){msg.textContent="No se pudieron guardar las fotografías: "+(e.message||e);showModuleError(e)}
+     finally{btn.disabled=false}
+   };
+   await loadProductModels(p.id);
+   $("syncProductImagesBtn").onclick=async()=>{const b=$("syncProductImagesBtn");b.disabled=true;try{await syncProductImagesToModels(p.id)}catch(e){msg.textContent="No se pudo sincronizar: "+(e.message||e)}finally{b.disabled=false}};
  }
- if(p){$("createModelsBtn").onclick=async()=>{const front=$("modelFrontFile")?.files?.[0]||null,back=$("modelBackFile")?.files?.[0]||null,msg=$("modelManageMsg"),btn=$("createModelsBtn");if(!front&&!back){msg.textContent="Selecciona la foto delantera, la trasera o ambas.";return}btn.disabled=true;try{const urls=[];for(const [file,label] of [[front,"delantera"],[back,"trasera"]]){if(!file)continue;validateImageUploadFile(file);msg.textContent=`Optimizando y subiendo foto ${label}…`;const optimized=await compressImageBeforeUpload(file);const safe=optimized.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9._-]/g,"-");urls.push(await uploadImageToR2(`models/${p.id}/${Date.now()}-${Math.random().toString(36).slice(2,8)}-${safe}`,optimized));}const existing=await db.from("product_models").select("id").eq("product_id",p.id);if(existing.error)throw existing.error;const name=$("newModelName")?.value.trim()||`Modelo ${(existing.data||[]).length+1}`;const ins=await db.from("product_models").insert({product_id:p.id,name,image_urls:urls,active:true});if(ins.error)throw ins.error;if(!p.image_url&&urls.length){try{await window.ensureProductPrimaryImage(p.id,urls[0])}catch(e){console.warn("Portada automática no actualizada:",e)}}$("modelFrontFile").value="";$("modelBackFile").value="";$("newModelName").value="";msg.textContent="Modelo guardado. Las dos fotografías quedaron vinculadas y comparten el mismo inventario.";await loadProductModels(p.id);}catch(e){msg.textContent="No se pudo guardar el modelo: "+(e.message||e);showModuleError(e)}finally{btn.disabled=false}}}
 
 }
  // Gestión unificada de modelos y variantes dentro de Productos.
@@ -1351,23 +1399,21 @@ async function editProductForm(p=null){
   if(vr.error){showModuleError(vr.error);return}inlineModelVariants=vr.data||[];
   $("inlineModelTitle").textContent="Editar modelo · "+(m.name||"Modelo");
   $("inlineModelName").value=m.name||"";
-  $("inlineModelImage").value=(Array.isArray(m.image_urls)&&m.image_urls[0])||"";$("inlineModelBackImage").value=(Array.isArray(m.image_urls)&&m.image_urls[1])||"";if($("inlineModelPhotoFiles"))$("inlineModelPhotoFiles").value="";
+  $("inlineModelImage").value=(Array.isArray(m.image_urls)&&m.image_urls[0])||"";
   $("inlineModelSizes").value=[...new Set(inlineModelVariants.map(v=>v.size).filter(Boolean))].join(", ")||"30, 32, 34, 36, 38, 40";
   $("inlineModelColors").value=[...new Set(inlineModelVariants.map(v=>v.color||"Único"))].join(", ")||"Único";
   renderInlineModelStockGrid();$("inlineModelEditor").style.display="block";$("inlineModelEditor").scrollIntoView({behavior:"smooth",block:"nearest"});
   $("inlineModelCancel").onclick=()=>{$("inlineModelEditor").style.display="none"};
   $("inlineModelSizes").oninput=renderInlineModelStockGrid;$("inlineModelColors").oninput=renderInlineModelStockGrid;
   $("inlineModelSave").onclick=async()=>{
-   const name=$("inlineModelName").value.trim(),frontUrl=$("inlineModelImage").value.trim(),backUrl=$("inlineModelBackImage").value.trim(),photoFiles=Array.from($("inlineModelPhotoFiles")?.files||[]);
+   const name=$("inlineModelName").value.trim(),image=$("inlineModelImage").value.trim();
    const sizes=$("inlineModelSizes").value.split(",").map(x=>x.trim()).filter(Boolean),colors=$("inlineModelColors").value.split(",").map(x=>x.trim()).filter(Boolean);
    // Si el campo queda vacío, conservar las imágenes actuales: guardar stock no debe borrarlas.
    const existingModelImages=Array.isArray(m.image_urls)?m.image_urls.filter(Boolean):[];
-   let preservedModelImages=[frontUrl,backUrl,...existingModelImages.slice(2)].filter(Boolean);
+   const preservedModelImages=image?[image]:existingModelImages;
    if(!name||!sizes.length||!colors.length){showModuleError(new Error("Indica nombre, al menos una talla y un color."));return}
    const btn=$("inlineModelSave");btn.disabled=true;
    try{
-    if(photoFiles.length>2)throw new Error("Selecciona máximo dos fotos: delantera y trasera.");
-    if(photoFiles.length){const uploaded=[];for(const file of photoFiles){validateImageUploadFile(file);const optimized=await compressImageBeforeUpload(file);const safe=optimized.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9._-]/g,"-");uploaded.push(await uploadImageToR2(`models/${productId}/${modelId}/${Date.now()}-${Math.random().toString(36).slice(2,8)}-${safe}`,optimized));}preservedModelImages=photoFiles.length===1?[uploaded[0],existingModelImages[1],...existingModelImages.slice(2)].filter(Boolean):uploaded.concat(existingModelImages.slice(2));}
     const upd=await db.from("product_models").update({name,image_urls:preservedModelImages,updated_at:new Date().toISOString()}).eq("id",modelId);if(upd.error)throw upd.error;
     if(preservedModelImages.length){
       try{
