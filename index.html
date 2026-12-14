@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="enoc-build" content="v45-cashea-bs-fix">
-<meta name="enoc-build" content="v59-final-carousel-controls">
+<meta name="enoc-build" content="v60-model-gallery-isolated-arrows-fixed">
 <title>ENOC | Catálogo — Mobile First</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>window.ENOC_SUPABASE_URL="https://eiyqyjoronbttxyxcbez.supabase.co";window.ENOC_SUPABASE_KEY="sb_publishable_qrNAVFwgsIlNaFvT2z-0Rg_1zGmEh_Y";window.enocDb=window.supabase.createClient(window.ENOC_SUPABASE_URL,window.ENOC_SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true}});</script>
@@ -2015,8 +2015,37 @@ async function loadProductsFromCloudflare(){
      enocApiGet("/api/models"),
      enocApiGet("/api/variants")
    ]);
+
+   // Fotografías traseras: se consultan desde la tabla independiente de Supabase.
+   // Si la tabla no responde, el catálogo conserva su funcionamiento normal.
+   let backImagesRaw=[];
+   try{
+     const {data:backImages,error:backImagesError}=await window.enocDb
+       .from("product_model_back_images")
+       .select("id,product_id,model_id,image_url,position,label,active")
+       .eq("active",true)
+       .order("position",{ascending:true});
+     if(backImagesError) throw backImagesError;
+     backImagesRaw=Array.isArray(backImages)?backImages:[];
+   }catch(backImagesError){
+     console.warn("ENOC / fotografías traseras: no se pudieron consultar; se muestran las imágenes habituales.",backImagesError);
+   }
+
    const rows=(rawProducts||[]).map(p=>({...p,image_urls:enocJsonArray(p.image_urls),image_labels:enocJsonArray(p.image_labels),active:p.active===true||p.active===1}));
-   const models=(modelsRaw||[]).map(m=>({...m,image_urls:enocJsonArray(m.image_urls),active:m.active===true||m.active===1}));
+   const backImagesByModel=new Map();
+   (backImagesRaw||[]).forEach(photo=>{
+     if(!photo?.model_id||!photo?.image_url)return;
+     if(!backImagesByModel.has(String(photo.model_id)))backImagesByModel.set(String(photo.model_id),[]);
+     backImagesByModel.get(String(photo.model_id)).push(photo);
+   });
+   const models=(modelsRaw||[]).map(m=>({
+     ...m,
+     image_urls:enocJsonArray(m.image_urls),
+     back_image_urls:(backImagesByModel.get(String(m.id))||[])
+       .sort((a,b)=>(Number(a.position)||0)-(Number(b.position)||0))
+       .map(photo=>String(photo.image_url||"").trim()).filter(Boolean),
+     active:m.active===true||m.active===1
+   }));
    const modelVars=(modelVarsRaw||[]).map(v=>({...v,active:v.active===true||v.active===1}));
    const variants=[];
 
@@ -2264,88 +2293,91 @@ function selectProductModel(index){
 function renderSelectedModel(){
  const box=document.getElementById("detailImage"); if(!box||!selectedProduct)return;
  const model=selectedProduct.models?.[selectedModelIndex];
- const imgs=model?.image_urls?.length?model.image_urls:selectedProduct.image_urls||[];
- const safeImgs=imgs.filter(Boolean);
+ const safeImgs=getProductImageList();
  const label=esc(model?.name||selectedProduct.name);
- const slides=safeImgs.length?safeImgs.map((url,n)=>`<div class="detail-gallery-slide" data-index="${n}"><img src="${url}" alt="${label} · Imagen ${n+1}" draggable="false"></div>`).join(""):`<div class="detail-gallery-slide"><span class="gallery-placeholder">ENOC</span></div>`;
- const dots=safeImgs.length>1?`<div class="detail-gallery-dots" aria-label="Seleccionar imagen">${safeImgs.map((_,n)=>`<button type="button" class="gallery-dot ${n===0?'active':''}" aria-label="Imagen ${n+1}" onclick="selectProductImage(${n})"></button>`).join("")}</div>`:'';
+ const slides=safeImgs.length?safeImgs.map((url,n)=>{
+   const photoLabel=n===0?"Delantera":`Trasera ${n}`;
+   return `<div class="detail-gallery-slide" data-index="${n}" data-photo-label="${photoLabel}"><img src="${esc(url)}" alt="${label} · ${photoLabel}" draggable="false" loading="${n===0?"eager":"lazy"}"></div>`;
+ }).join(""):`<div class="detail-gallery-slide"><span class="gallery-placeholder">ENOC</span></div>`;
+ const dots=safeImgs.length>1?`<div class="detail-gallery-dots" aria-label="Seleccionar imagen">${safeImgs.map((_,n)=>`<button type="button" class="gallery-dot ${n===0?'active':''}" aria-label="${n===0?'Delantera':`Trasera ${n}`}" onclick="selectProductImage(${n})"></button>`).join("")}</div>`:'';
  const controls=safeImgs.length>1?`<button type="button" class="gallery-arrow gallery-prev" aria-label="Imagen anterior" onclick="moveProductImage(-1)">‹</button><button type="button" class="gallery-arrow gallery-next" aria-label="Imagen siguiente" onclick="moveProductImage(1)">›</button>`:'';
- const modelsForSwipe=selectedProduct?.models||[];
- const modelPrev=(modelsForSwipe.length>1 && selectedModelIndex>0)
-   ? `<button type="button" class="model-nav-arrow model-nav-prev" aria-label="Modelo anterior" onclick="selectProductModel(${selectedModelIndex-1})">‹</button>` : '';
- const modelNext=(modelsForSwipe.length>1 && selectedModelIndex<modelsForSwipe.length-1)
-   ? `<button type="button" class="model-nav-arrow model-nav-next" aria-label="Modelo siguiente" onclick="selectProductModel(${selectedModelIndex+1})">›</button>` : '';
- box.innerHTML=`<div class="detail-gallery-main" id="productImageCarousel"><div class="detail-gallery-track">${slides}</div>${controls}${dots}${modelPrev}${modelNext}<div class="gallery-swipe-hint">${safeImgs.length>1?"Desliza para ver las fotografías":"Desliza para cambiar de modelo"}</div></div>`;
+ // La galería cambia únicamente entre fotografías del modelo seleccionado.
+ // El cambio de modelo se realiza desde las tarjetas de modelos, no con el gesto sobre la foto.
+ const galleryHint=safeImgs.length>1
+   ? "Desliza para ver la delantera y la trasera"
+   : "Este modelo tiene una sola fotografía";
+ box.innerHTML=`<div class="detail-gallery-main" id="productImageCarousel"><div class="detail-gallery-track">${slides}</div>${controls}${dots}<div class="gallery-swipe-hint">${galleryHint}</div></div>`;
  const carousel=document.getElementById("productImageCarousel");
- if(carousel){
-   carousel.addEventListener('scroll',()=>syncProductImageIndicator(),{passive:true});
-
-   // Móvil: gesto táctil. PC: arrastre con mouse/puntero sobre la foto.
-   let sx=0,sy=0,dragging=false,pointerId=null;
-   const finishModelSwipe=(clientX,clientY)=>{
-     const dx=clientX-sx, dy=clientY-sy;
-     if(Math.abs(dx)<55 || Math.abs(dx)<Math.abs(dy)*1.2)return;
-     const models=selectedProduct?.models||[];
-     const currentImages=(models[selectedModelIndex]?.image_urls||[]).filter(Boolean);
-     // Si el modelo tiene delantera y trasera, el gesto pertenece a la galería de fotos, no al selector de modelos.
-     if(currentImages.length>1 || models.length<2)return;
-     const next=dx<0 ? selectedModelIndex+1 : selectedModelIndex-1;
-     if(next<0 || next>=models.length)return;
-     selectProductModel(next);
-   };
-   carousel.addEventListener('touchstart',(e)=>{
-     const t=e.touches[0]; if(!t)return;
-     sx=t.clientX; sy=t.clientY;
+ const track=carousel?.querySelector(".detail-gallery-track");
+ if(track){
+   // El track, no el contenedor exterior, es el elemento desplazable.
+   track.addEventListener('scroll',()=>syncProductImageIndicator(),{passive:true});
+   // En móvil, solo se cambia de modelo si el usuario intenta avanzar
+   // cuando ya estaba situado en la última foto (o retroceder desde la primera).
+   let touchStartX=0, touchStartY=0, touchStartIndex=0;
+   track.addEventListener('touchstart',event=>{
+     const t=event.touches?.[0]; if(!t)return;
+     touchStartX=t.clientX; touchStartY=t.clientY; touchStartIndex=getProductImageIndex();
    },{passive:true});
-   carousel.addEventListener('touchend',(e)=>{
-     const t=e.changedTouches[0]; if(!t)return;
-     finishModelSwipe(t.clientX,t.clientY);
+   track.addEventListener('touchend',event=>{
+     const t=event.changedTouches?.[0]; if(!t)return;
+     const dx=t.clientX-touchStartX, dy=t.clientY-touchStartY;
+     if(Math.abs(dx)<45||Math.abs(dx)<Math.abs(dy)*1.2)return;
+     const count=getProductImageList().length;
+     if(dx<0 && touchStartIndex===count-1) changeGalleryModel(1);
+     else if(dx>0 && touchStartIndex===0) changeGalleryModel(-1);
    },{passive:true});
-
-   carousel.addEventListener('pointerdown',(e)=>{
-     if(e.pointerType==="touch")return;
-     if(e.target.closest('button'))return;
-     sx=e.clientX; sy=e.clientY; dragging=true; pointerId=e.pointerId;
-     try{carousel.setPointerCapture(pointerId);}catch(_){}
-     carousel.classList.add('model-dragging');
-   });
-   carousel.addEventListener('pointerup',(e)=>{
-     if(!dragging || e.pointerId!==pointerId)return;
-     dragging=false; pointerId=null;
-     carousel.classList.remove('model-dragging');
-     try{carousel.releasePointerCapture(e.pointerId);}catch(_){}
-     finishModelSwipe(e.clientX,e.clientY);
-   });
-   carousel.addEventListener('pointercancel',()=>{
-     dragging=false; pointerId=null; carousel.classList.remove('model-dragging');
-   });
  }
  const stock=(model?.variants||[]).reduce((a,v)=>a+Math.max(0,Number(v.stock)||0),0);
  document.getElementById("detailStock").textContent=stock>0?`Disponible · ${stock} unidades`:`Agotado`;
 }
 function getProductImageList(){
  const model=selectedProduct?.models?.[selectedModelIndex];
- return model?.image_urls?.length?model.image_urls.filter(Boolean):(selectedProduct?.image_urls||[]).filter(Boolean);
+ const modelImages=Array.isArray(model?.image_urls)?model.image_urls.filter(Boolean):[];
+ const backTable=Array.isArray(model?.back_image_urls)?model.back_image_urls.filter(Boolean):[];
+ // Cada modelo usa primeiro sus propias fotos. La portada general del producto
+ // solo se usa como respaldo cuando el modelo no tiene una foto propia.
+ const modelFront=String(modelImages[0]||"").trim();
+ const fallbackFront=String(selectedProduct?.image_url||selectedProduct?.image_urls?.[0]||"").trim();
+ const front=modelFront||fallbackFront;
+ // Las traseras vienen de su tabla y las fotos heredadas adicionales del modelo
+ // se conservan sin volver a insertar la delantera ni duplicar URLs.
+ const candidates=[front,...backTable,...modelImages.slice(1)];
+ return [...new Set(candidates.map(url=>String(url||"").trim()).filter(Boolean))];
 }
 function getProductImageIndex(){
- const carousel=document.getElementById("productImageCarousel");
+ const track=document.querySelector("#productImageCarousel .detail-gallery-track");
  const imgs=getProductImageList();
- if(!carousel||!imgs.length)return 0;
- return Math.max(0,Math.min(imgs.length-1,Math.round(carousel.scrollLeft/carousel.clientWidth)));
+ if(!track||!imgs.length)return 0;
+ return Math.max(0,Math.min(imgs.length-1,Math.round(track.scrollLeft/Math.max(1,track.clientWidth))));
 }
 function syncProductImageIndicator(){
  const index=getProductImageIndex();
- document.querySelectorAll('.gallery-dot').forEach((b,i)=>b.classList.toggle('active',i===index));
+ const box=document.getElementById("detailImage");
+ box?.querySelectorAll('.gallery-dot').forEach((b,i)=>b.classList.toggle('active',i===index));
 }
 function selectProductImage(index){
- const carousel=document.getElementById("productImageCarousel"); const imgs=getProductImageList();
- if(!carousel||!imgs[index])return;
- carousel.scrollTo({left:index*carousel.clientWidth,behavior:'smooth'});
+ const track=document.querySelector("#productImageCarousel .detail-gallery-track"); const imgs=getProductImageList();
+ if(!track||!imgs[index])return;
+ track.scrollTo({left:index*track.clientWidth,behavior:'smooth'});
  syncProductImageIndicator();
+}
+function changeGalleryModel(delta){
+ const models=selectedProduct?.models||[];
+ const nextModel=selectedModelIndex+delta;
+ if(nextModel<0||nextModel>=models.length)return;
+ selectProductModel(nextModel);
+ if(delta<0){
+   const lastIndex=Math.max(0,getProductImageList().length-1);
+   requestAnimationFrame(()=>selectProductImage(lastIndex));
+ }
 }
 function moveProductImage(delta){
  const imgs=getProductImageList(); if(!imgs.length)return;
- const next=Math.max(0,Math.min(imgs.length-1,getProductImageIndex()+delta));
+ const current=getProductImageIndex();
+ const next=current+delta;
+ if(next>=imgs.length){changeGalleryModel(1);return;}
+ if(next<0){changeGalleryModel(-1);return;}
  selectProductImage(next);
 }
 function closeProduct(){document.getElementById("productModal").classList.remove("open"); document.body.classList.remove("enoc-modal-open")}
@@ -3016,12 +3048,12 @@ function openPaymentWhatsAppLine(index, suppliedLines){
 
 /* ===== ENOC PRODUCT IMAGE CAROUSEL ===== */
 .detail-gallery-main{position:relative;overflow:hidden;width:100%;aspect-ratio:1;background:#f3f5f8;border-radius:16px;touch-action:pan-y;overscroll-behavior-x:contain}
-.detail-gallery-track{display:flex;width:100%;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.detail-gallery-track{position:relative;z-index:1;display:flex;width:100%;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .detail-gallery-track::-webkit-scrollbar{display:none}
 .detail-gallery-slide{flex:0 0 100%;width:100%;height:100%;scroll-snap-align:start;display:flex;align-items:center;justify-content:center}
 .detail-gallery-slide img{width:100%;height:100%;object-fit:cover;display:block;user-select:none;-webkit-user-drag:none}
 .gallery-placeholder{font-weight:900;color:#929aaa}
-.gallery-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:38px!important;height:38px!important;border:0!important;border-radius:50%!important;background:rgba(255,255,255,.9)!important;color:#10131a!important;padding:0!important;margin:0!important;display:grid;place-items:center;font-size:27px!important;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.gallery-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:20;pointer-events:auto!important;cursor:pointer;width:38px!important;height:38px!important;border:0!important;border-radius:50%!important;background:rgba(255,255,255,.9)!important;color:#10131a!important;padding:0!important;margin:0!important;display:grid;place-items:center;font-size:27px!important;box-shadow:0 4px 14px rgba(0,0,0,.12)}
 .gallery-prev{left:10px}.gallery-next{right:10px}
 .gallery-arrow:active{transform:translateY(-50%) scale(.96)}
 .detail-gallery-dots{position:absolute;left:0;right:0;bottom:12px;z-index:4;display:flex;justify-content:center;gap:6px;pointer-events:none}
