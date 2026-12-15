@@ -1349,8 +1349,8 @@ async function editProductForm(p=null){
    const inferPhotoPair=(file)=>{
      const name=String(file?.name||"").replace(/\.[^.]+$/i,"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
      const patterns=[
-       /^(.*?)[ _.-]*(?:0?1|front|frente|delantera|principal)$/i,
-       /^(.*?)[ _.-]*(?:0?2|back|rear|reverso|trasera|posterior)$/i,
+       /^(.*?)(?:[ _.-]+0?1|[ _.-]+front|[ _.-]+frente|[ _.-]+delantera|[ _.-]+principal)$/i,
+       /^(.*?)(?:[ _.-]+0?2|[ _.-]+back|[ _.-]+rear|[ _.-]+reverso|[ _.-]+trasera|[ _.-]+posterior)$/i,
        /^(.*?)\s*\(1\)$/i,
        /^(.*?)\s*\(2\)$/i
      ];
@@ -1361,8 +1361,12 @@ async function editProductForm(p=null){
      return null;
    };
    const inferred=sorted.map(file=>inferPhotoPair(file));
-   const pairCounts=new Map();inferred.forEach(x=>{if(x)pairCounts.set(x.key,(pairCounts.get(x.key)||0)+1)});
-   const pairedKeys=new Set([...pairCounts].filter(([,count])=>count>=2).map(([key])=>key));
+   const pairCandidates=new Map();
+   inferred.forEach((pair,index)=>{if(pair){if(!pairCandidates.has(pair.key))pairCandidates.set(pair.key,[]);pairCandidates.get(pair.key).push({index,role:pair.role});}});
+   // Solo agrupa automáticamente una pareja inequívoca: exactamente una delantera y una trasera.
+   // Si hay nombres repetidos, varias delanteras o una pareja incompleta, deja las fotos separadas
+   // para que el usuario las asigne manualmente sin crear asociaciones incorrectas.
+   const pairedKeys=new Set([...pairCandidates].filter(([,items])=>items.length===2&&items.filter(x=>x.role==="front").length===1&&items.filter(x=>x.role==="back").length===1).map(([key])=>key));
    let nextGroup=0;const groupByKey=new Map();
    const batch=sorted.map((file,index)=>{
      const pair=inferred[index];let group,role="front";
@@ -1374,9 +1378,27 @@ async function editProductForm(p=null){
    });
    const newGroups=[...new Set(batch.map(item=>item.group))].map(value=>({value,label:"Modelo "+String(value.split(":")[1]).padStart(2,"0")}));
    const savedOptions=savedPhotoModels.map(model=>({value:"existing:"+model.id,label:"Modelo guardado: "+(model.name||"Modelo existente")}));
-   container.innerHTML=batch.map((item,i)=>`<article class="photo-group-card"><img src="${item.preview}" alt="${esc(item.file.name)}"><b>${esc(item.file.name)}</b><small class="photo-group-hint">Referencia ${i+1} de ${batch.length}${item.role==="back"?" · Trasera detectada":""}${inferred[i]&&pairCounts.get(inferred[i].key)>=2?" · Pareja detectada":""}</small><label style="font-size:11px;font-weight:700;color:#31415f">Tipo de fotografía<select data-photo-role="${i}"><option value="front" ${item.role==="front"?"selected":""}>Delantera / principal</option><option value="back" ${item.role==="back"?"selected":""}>Trasera</option></select></label><label style="font-size:11px;font-weight:700;color:#31415f">¿A qué modelo pertenece?<select data-photo-group="${i}">${newGroups.map(option=>`<option value="${option.value}" ${option.value===item.group?"selected":""}>${esc(option.label)} · crear</option>`).join("")}${savedOptions.map(option=>`<option value="${option.value}">${esc(option.label)}</option>`).join("")}</select></label></article>`).join("");
-   const updateBatchSummary=()=>{const groups=new Map();batch.forEach(item=>{if(item.group.startsWith("new:")){if(!groups.has(item.group))groups.set(item.group,{front:0,back:0});groups.get(item.group)[item.role]++;}});const ready=[...groups.values()].filter(g=>g.front>0).length;const noFront=[...groups.values()].filter(g=>g.front===0).length;msg.textContent=`${batch.length} referencias cargadas · ${ready} modelos por crear${noFront?` · ${noFront} grupo(s) sin foto principal`:""}. Las parejas detectadas por nombre ya están agrupadas. Confirma los roles y modelos antes de subir.`;};
-   container.querySelectorAll("[data-photo-group]").forEach(select=>select.onchange=()=>{batch[Number(select.dataset.photoGroup)].group=select.value;updateBatchSummary();});
+   container.innerHTML=batch.map((item,i)=>`<article class="photo-group-card"><img src="${item.preview}" alt="${esc(item.file.name)}"><b>${esc(item.file.name)}</b><small class="photo-group-hint">Referencia ${i+1} de ${batch.length}${item.role==="back"?" · Trasera detectada":""}${inferred[i]&&pairedKeys.has(inferred[i].key)?" · Pareja detectada":""}</small><label style="font-size:11px;font-weight:700;color:#31415f">Tipo de fotografía<select data-photo-role="${i}"><option value="front" ${item.role==="front"?"selected":""}>Delantera / principal</option><option value="back" ${item.role==="back"?"selected":""}>Trasera</option></select></label><label style="font-size:11px;font-weight:700;color:#31415f">¿A qué modelo pertenece?<select data-photo-group="${i}">${newGroups.map(option=>`<option value="${option.value}" ${option.value===item.group?"selected":""}>${esc(option.label)} · crear</option>`).join("")}${savedOptions.map(option=>`<option value="${option.value}">${esc(option.label)}</option>`).join("")}</select></label></article>`).join("");
+   const updateBatchSummary=()=>{
+     const groups=new Map();
+     batch.forEach(item=>{if(item.group.startsWith("new:")){if(!groups.has(item.group))groups.set(item.group,{front:0,back:0});groups.get(item.group)[item.role==="back"?"back":"front"]++;}});
+     const ready=[...groups.values()].filter(g=>g.front===1).length;
+     const invalid=[...groups.values()].filter(g=>g.front!==1).length;
+     const fronts=batch.filter(item=>item.group.startsWith("new:")&&item.role!=="back").length;
+     const backs=batch.filter(item=>item.group.startsWith("new:")&&item.role==="back").length;
+     msg.textContent=`${batch.length} fotografías · ${groups.size} modelos nuevos · ${fronts} delanteras · ${backs} traseras · ${ready} modelos correctos${invalid?` · ${invalid} por revisar`:" · Listo para subir"}. Al asignar otra foto a un grupo que ya tiene delantera, se marcará automáticamente como trasera.`;
+     msg.style.color=invalid?"#b42318":"#087a50";
+     container.querySelectorAll(".photo-group-card").forEach((card,index)=>{const item=batch[index];const group=groups.get(item.group);const ok=!item.group.startsWith("new:")||(group&&group.front===1);card.style.borderColor=ok?"#dce5f2":"#ef4444";const hint=card.querySelector(".photo-group-hint");if(hint&&item.group.startsWith("new:"))hint.textContent=`${item.group.replace("new:","Modelo ")} · ${item.role==="back"?"Trasera":"Delantera"} · ${group?.front===1?"Grupo válido":group?.front===0?"Falta delantera":"Hay más de una delantera"}`;});
+   };
+   container.querySelectorAll("[data-photo-group]").forEach(select=>select.onchange=()=>{
+     const item=batch[Number(select.dataset.photoGroup)];item.group=select.value;
+     if(item.group.startsWith("new:")){
+       const peers=batch.filter(other=>other!==item&&other.group===item.group);
+       item.role=peers.some(other=>other.role!=="back")?"back":"front";
+       const roleSelect=container.querySelector(`[data-photo-role="${item.index}"]`);if(roleSelect)roleSelect.value=item.role;
+     }
+     updateBatchSummary();
+   });
    container.querySelectorAll("[data-photo-role]").forEach(select=>select.onchange=()=>{batch[Number(select.dataset.photoRole)].role=select.value;updateBatchSummary();});
    updateBatchSummary();return batch;
  };
@@ -1394,8 +1416,13 @@ async function editProductForm(p=null){
    const validationGroups=new Map();
    batch.forEach(item=>{if(!validationGroups.has(item.group))validationGroups.set(item.group,[]);validationGroups.get(item.group).push(item);});
    for(const [key,photos] of validationGroups){
-     const fronts=photos.filter(photo=>photo.role!="back");
-     if(key.startsWith("new:")&&fronts.length!==1)throw new Error("Cada modelo nuevo debe tener exactamente una foto delantera. Revisa el grupo "+key.split(":")[1]+".");
+     const fronts=photos.filter(photo=>photo.role!=="back");
+     if(key.startsWith("new:")&&fronts.length!==1){
+       const groupLabel=key.split(":")[1];
+       const names=photos.map(photo=>photo.file?.name||"imagen sin nombre").join(", ");
+       const detail=fronts.length===0?"no tiene foto delantera":`tiene ${fronts.length} fotos delanteras`;
+       throw new Error(`El grupo ${groupLabel} ${detail}. Debe tener exactamente una. Fotografías: ${names}. Cambia el tipo o separa las imágenes en grupos distintos.`);
+     }
      if(key.startsWith("existing:")&&!savedPhotoModels.some(model=>model.id===key.slice(9)))throw new Error("Uno de los modelos seleccionados ya no está disponible. Recarga los modelos y vuelve a asignar las fotos.");
      if(!fronts.length&&photos.every(photo=>photo.role==="back")&&!key.startsWith("existing:"))throw new Error("Una foto trasera no puede crear un modelo por sí sola. Asígnala a un modelo existente o agrúpala con su delantera.");
    }
@@ -1412,7 +1439,10 @@ async function editProductForm(p=null){
      batch.forEach((item,index)=>{if(!groups.has(item.group))groups.set(item.group,[]);groups.get(item.group).push({url:uploadedUrls[index],role:item.role||"front",index});});
      const newModelGroups=[...groups.entries()].filter(([key])=>key.startsWith("new:"));
      const invalid=newModelGroups.filter(([,photos])=>photos.filter(photo=>photo.role!=="back").length!==1);
-     if(invalid.length)throw new Error("Cada modelo nuevo debe tener exactamente una fotografía delantera.");
+     if(invalid.length){
+       const details=invalid.map(([key,photos])=>{const fronts=photos.filter(photo=>photo.role!=="back").length;const names=photos.map(photo=>batch[photo.index]?.file?.name||"imagen sin nombre").join(", ");return `grupo ${key.split(":")[1]}: ${fronts} delantera(s) [${names}]`;}).join("; ");
+       throw new Error("La validación de modelos detectó una asignación incorrecta: "+details+". No se crearon los modelos.");
+     }
      const nextModelNumber=(savedPhotoModels||[]).reduce((max,model)=>{const match=(model.name||"").match(/^Modelo\s+(\d+)$/i);return match?Math.max(max,Number(match[1])):max;},0)+1;
      let createdModelIndex=0,firstImage=null;
      for(const [key,photos] of groups){
